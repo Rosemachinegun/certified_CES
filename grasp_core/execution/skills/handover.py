@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+"""Move a grasping tool to the voice-requested human handover pose."""
+
+from __future__ import annotations
+
+import argparse
+import time
+from threading import Event, Thread
+from typing import Callable
+
+import numpy as np
+
+from add.thanks import execute_thanks, gesture_hand_for_grasp_hand
+from add.new_round import (
+    NEW_ROUND_REQUESTED_STATUS,
+    return_grasp_hand_home_slowly,
+)
+from grasp_core.communication.gripper_signal import send_gripper_signal
+from grasp_core.core.math.hand import normalize_hand
+from grasp_core.core.math.pose import PoseWaypoint
+from grasp_core.execution.config import HOME_CONFIG
+from grasp_core.execution.motion_executor import (
+    RequestIkTargetPublisher,
+    publish_home,
+    publish_path,
+    read_current_tool_pose,
+    request_ik_publisher_unavailable_status,
+)
+from grasp_core.execution.result import SkillResult
+from grasp_core.execution.skills.place import execute_fixed_place_after_grasp
+from grasp_core.execution.stop_control import publisher_stop_requested
+
+
+LEFT_HANDOVER_XYZ = (0.65, 0.253, 0.87)
+POST_RELEASE_HOLD_SEC = 0.5
+HANDOVER_CONFIRM_POLL_SEC = 0.1
+HANDOVER_CONFIRM_TIMEOUT_SEC = 7.0
+
+
+def _release_failed(status: str) -> bool:
+    return any(
+        token in status
+        for token in (
+            "Invalid gripper command",
+            "Failed to send",
+            "Gripper command failed",
+            "ERR ",
+            "failed exit_code=",
+        )
+    )
+
+
+def handover_xyz_for_hand(hand: str) -> tuple[float, float, float]:
+    """Mirror the requested left-tool pose across the robot's Y=0 plane."""
+    x, left_y, z = LEFT_HANDOVER_XYZ
+    return (x, left_y, z) if normalize_hand(hand) == "left" else (x, -left_y, z)
+
+
+def execute_opening_wave_after_thanks(
+    publisher: RequestIkTargetPublisher,
+    grasp_hand: str,
+) -> str:
+    """Run the calibrated opening wave after both arms have returned HOME."""
+    grasp_hand = normalize_hand(grasp_hand)
+    if grasp_hand != "right":
+        return (
+            "Post-thanks wave skipped: wave.py is calibrated for the right "
+            "arm, but the grasp hand was left"
+        )
+
+    # Import lazily: wave.py depends on ROS-only message packages, while the
+    # handover module is also imported by non-ROS planning/unit-test code.
+    from add.wave import execute_wave
+
+    return execute_wave(stop_requested=publisher.stop_requested)
+
+
+def execute_handover_after_grasp(
+    publisher: RequestIkTargetPublisher | None,
+    hand: str,
+    args: argparse.Namespace,
+    *,
+    grasp_confirmed: bool,
+    release_requested: Event,
+    ready_event: Event,
+    fallback_requested: Event | None = None,
+    new_round_requested: Event | None = None,
+    object_type: str | None = None,
+    timeout_prompt: Callable[[], object] | None = None,
+    goodbye_prompt: Callable[[], object] | None = None,
+) -> SkillResult:
+    """Move to handover; B releases, X falls back, and D retries the grasp."""
+    hand = normalize_hand(hand)
+    if not bool(grasp_confirmed):
+        status = f"{hand} handover blocked: grasp is not confirmed"
+        return SkillResult(False, status)
+    if publisher is None:
+        return SkillResult(False, request_ik_publisher_unavailable_status(args))
+    if publisher_stop_requested(publisher):
+        return SkillResult(False, f"STOPPED before {hand} handover")
+
+    start_position, start_orientation = read_current_tool_pose(publisher, hand)
+    target_position = np.asarray(handover_xyz_for_hand(hand), dtype=np.float64)
+    # Preserve the grasp orientation and take a small safe lift before moving
+    # laterally. The final waypoint is the exact requested tool coordinate.
+    safe_z = max(float(start_position[2]) + 0.05, float(target_position[2]) + 0.05)
+    lift_position = np.asarray(start_position, dtype=np.float64).copy()
+    lift_position[2] = safe_z
+    approach_position = target_position.copy()
+    approach_position[2] = safe_z
+    waypoints: list[PoseWaypoint] = [
+        (lift_position, start_orientation),
+        (approach_position, start_orientation),
+        (target_position, start_orientation),
+    ]
+    count = publish_path(
+        publisher,
+        hand,
+        waypoints,
+        args,
+        start_position_xyz=start_position,
+        start_orientation_xyzw=start_orientation,
+        min_steps=1,
+        final_hold_sec=0.0,
+        terminal_slowdown=True,
+        direct_bezier=True,
+    )
+    if publisher_stop_requested(publisher):
+        return SkillResult(False, f"STOPPED during {hand} handover")
+
+    # Read the idle arm before B is accepted.  After B, both motion streams
+    # only publish poses, so the ROS feedback reader is never driven from two
+    # threads at once.
+    thanks_start_pose = None
+    thanks_preflight_error: Exception | None = None
+    try:
+        thanks_start_pose = read_current_tool_pose(
+            publisher, gesture_hand_for_grasp_hand(hand)
+        )
+    except Exception as exc:  # Handover itself must remain available.
+        thanks_preflight_error = exc
+        print(f"[handover] thank-you preflight failed: {exc}", flush=True)
+
+    ready_event.set()
+    print(
+        f"[handover] {hand} reached handover pose; "
+        "press B to release, X for fallback Place, or D to retry the grasp",
+        flush=True,
+    )
+    confirm_deadline = time.monotonic() + HANDOVER_CONFIRM_TIMEOUT_SEC
+    while not release_requested.wait(timeout=HANDOVER_CONFIRM_POLL_SEC):
+        if publisher_stop_requested(publisher):
+            return SkillResult(False, f"STOPPED while {hand} awaited B release")
+        if new_round_requested is not None and new_round_requested.is_set():
+            ready_event.clear()
+            home_status = return_grasp_hand_home_slowly(
+                publisher,
+                hand,
+                args,
+                start_pose=(target_position, start_orientation),
+            )
+            release_status = send_gripper_signal("release", args, hand=hand)
+            if _release_failed(release_status):
+                status = f"{hand} new-round release failed: {release_status}"
+                print(f"[handover] {status}", flush=True)
+                return SkillResult(False, status)
+            status = (
+                f"{NEW_ROUND_REQUESTED_STATUS} hand={hand}; "
+                f"returned HOME and opened gripper; "
+                f"{home_status}; release={release_status}"
+            )
+            print(f"[handover] {status}", flush=True)
+            return SkillResult(True, status)
+        forced_fallback = (
+            fallback_requested is not None and fallback_requested.is_set()
+        )
+        if forced_fallback or time.monotonic() >= confirm_deadline:
+            ready_event.clear()
+            fallback_reason = (
+                "requested by C"
+                if forced_fallback
+                else f"timed out after {HANDOVER_CONFIRM_TIMEOUT_SEC:g}s"
+            )
+            print(
+                f"[handover] fallback {fallback_reason}; "
+                "playing no-handover prompt",
+                flush=True,
+            )
+            if timeout_prompt is not None:
+                timeout_prompt()
+            if publisher_stop_requested(publisher):
+                return SkillResult(False, f"STOPPED before {hand} fallback Place")
+            place_result = execute_fixed_place_after_grasp(
+                publisher,
+                hand,
+                args,
+                grasp_confirmed=True,
+                object_type=object_type,
+                target_count=1,
+            )
+            return SkillResult(
+                place_result.ok,
+                f"{hand} handover {fallback_reason}; fallback Place: "
+                f"{place_result.status}",
+            )
+
+    release_status = send_gripper_signal("release", args, hand=hand)
+    if _release_failed(release_status):
+        status = f"{hand} handover release failed: {release_status}"
+        print(f"[handover] {status}", flush=True)
+        return SkillResult(False, status)
+
+    thanks_result: list[str] = []
+
+    def run_thanks() -> None:
+        try:
+            thanks_result.append(execute_thanks(
+                publisher,
+                hand,
+                args,
+                start_pose=thanks_start_pose,
+            ))
+        except Exception as exc:  # Keep the released handover recoverable.
+            status = f"thank-you skipped: {exc}"
+            thanks_result.append(status)
+            print(f"[handover] {status}", flush=True)
+
+    thanks_thread: Thread | None = None
+    if thanks_preflight_error is None and thanks_start_pose is not None:
+        # Start the idle arm immediately after the B-confirmed release.  The
+        # grasping arm independently follows its normal hold -> HOME path.
+        thanks_thread = Thread(
+            target=run_thanks,
+            name=f"{gesture_hand_for_grasp_hand(hand)}-thanks",
+        )
+        thanks_thread.start()
+    else:
+        thanks_result.append(
+            f"thank-you skipped: preflight failed: {thanks_preflight_error}"
+        )
+
+    home_status: str | None = None
+    stopped_before_home = False
+    try:
+        time.sleep(POST_RELEASE_HOLD_SEC)
+        if publisher_stop_requested(publisher):
+            stopped_before_home = True
+        else:
+            # The grasping tool is still at the exact commanded handover pose,
+            # so avoid a second feedback read while the other arm is moving.
+            # Use the same configured HOME pose (including wrist tilt) as the
+            # startup and manual H-key paths.
+            home_args = HOME_CONFIG.apply_runtime_args(args, hand)
+            home_status = publish_home(
+                publisher,
+                hand,
+                HOME_CONFIG.position(hand),
+                home_args,
+                start_pose=(target_position, start_orientation),
+                final_hold_sec=max(HOME_CONFIG.hold_sec, 0.0),
+            )
+    finally:
+        if thanks_thread is not None:
+            thanks_thread.join()
+
+    thanks_status = (
+        thanks_result[0]
+        if thanks_result
+        else "thank-you failed: worker returned no status"
+    )
+    if stopped_before_home or publisher_stop_requested(publisher):
+        status = f"{hand} handover released; {thanks_status}; STOPPED before HOME"
+        print(f"[handover] {status}", flush=True)
+        return SkillResult(False, status)
+
+    assert home_status is not None
+    goodbye_status = "Goodbye prompt unavailable"
+    if goodbye_prompt is not None:
+        try:
+            # VoiceOutput queues asynchronously, so playback overlaps the
+            # blocking wave below instead of waiting for it to finish.
+            goodbye_status = str(goodbye_prompt())
+        except Exception as exc:
+            goodbye_status = f"Goodbye prompt failed: {exc}"
+            print(f"[handover] {goodbye_status}", flush=True)
+    try:
+        wave_status = execute_opening_wave_after_thanks(publisher, hand)
+    except Exception as exc:  # The object was already released successfully.
+        wave_status = f"Post-thanks wave failed: {exc}"
+        print(f"[handover] {wave_status}", flush=True)
+
+    status = (
+        f"{hand} handover complete; "
+        f"xyz=({target_position[0]:.3f},{target_position[1]:.3f},"
+        f"{target_position[2]:.3f})m release_confirmed_by=B; "
+        f"release={release_status}; post_release_hold={POST_RELEASE_HOLD_SEC:.1f}s; "
+        f"{thanks_status}; {home_status}; {goodbye_status}; {wave_status}; "
+        f"waypoints={len(waypoints)} count={count}"
+    )
+    print(f"[handover] {status}", flush=True)
+    return SkillResult(True, status)

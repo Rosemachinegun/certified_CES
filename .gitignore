@@ -1,0 +1,13 @@
+# Model weights and runtime captures
+perception/models/*
+!perception/models/.gitkeep
+captures/
+benchmark_results/
+
+# Python cache
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local environment activation and installation logs
+.marvin-env/
