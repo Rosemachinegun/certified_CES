@@ -216,7 +216,7 @@ def test_d_request_returns_home_then_opens_gripper(monkeypatch) -> None:
 
 
 def test_handover_timeout_plays_prompt_then_uses_fixed_place(monkeypatch) -> None:
-    assert HANDOVER_CONFIRM_TIMEOUT_SEC == 7.0
+    assert HANDOVER_CONFIRM_TIMEOUT_SEC == 4.0
     publisher = Mock()
     start_pose = (np.array([0.4, 0.2, 0.7]), (0.0, 0.0, 0.0, 1.0))
     events = []

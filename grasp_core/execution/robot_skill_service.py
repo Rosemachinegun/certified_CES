@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 from collections.abc import Callable
 from threading import Event
+from add.tac import TactileHandover
 
 from grasp_core.execution.skills.grasp import GraspSkill, execute_grasp
 from grasp_core.planning.grasp.policies.ribbon import (
@@ -160,22 +162,35 @@ class RobotActionService:
         new_round_requested: Event | None = None,
         timeout_prompt: Callable[[], object] | None = None,
         goodbye_prompt: Callable[[], object] | None = None,
+        release_prompt: Callable[[], object] | None = None,
     ) -> RobotActionResult:
-        """Wait for B, fall back after X/timeout, or return HOME after D."""
+        """Right-hand tactile handover; C/timeout places, D retries."""
         handover_hand = hand or ("left" if self.args.ik_hand == "left" else "right")
-        result = execute_handover_after_grasp(
-            self.ik_publisher,
-            handover_hand,
-            self.args,
-            grasp_confirmed=grasp_confirmed,
-            release_requested=release_requested,
-            ready_event=ready_event,
-            fallback_requested=fallback_requested,
-            new_round_requested=new_round_requested,
-            object_type=object_label,
-            timeout_prompt=timeout_prompt,
-            goodbye_prompt=goodbye_prompt,
+        # Validate the physical endpoint before moving or opening any sensors.
+        tactile_context = (
+            TactileHandover(self.args, handover_hand)
+            if handover_hand == "right" and grasp_confirmed
+            else nullcontext(None)
         )
+        try:
+            with tactile_context as tactile:
+                result = execute_handover_after_grasp(
+                    self.ik_publisher,
+                    handover_hand,
+                    self.args,
+                    grasp_confirmed=grasp_confirmed,
+                    release_requested=release_requested,
+                    ready_event=ready_event,
+                    fallback_requested=fallback_requested,
+                    new_round_requested=new_round_requested,
+                    object_type=object_label,
+                    timeout_prompt=timeout_prompt,
+                    goodbye_prompt=goodbye_prompt,
+                    tactile=tactile,
+                    release_prompt=release_prompt,
+                )
+        finally:
+            ready_event.clear()
         return RobotActionResult(
             status=result.status,
             # A successful handover includes opening the gripper and HOME.

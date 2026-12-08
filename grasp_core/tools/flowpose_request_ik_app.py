@@ -195,6 +195,7 @@ class GraspDemoApp:
         self.place_target_count: int | None = None
         self.place_voice_task = False
         self.place_handover_task = False
+        self.handover_tactile = False
         self.handover_ready = Event()
         self.handover_release_requested = Event()
         self.handover_fallback_requested = Event()
@@ -888,6 +889,10 @@ class GraspDemoApp:
             1 if self.place_voice_task else len(self.state.base_targets)
         )
         hand = self.state.grasp_confirmed_hand
+        effective_hand = hand or (
+            "left" if getattr(self.args, "ik_hand", "right") == "left" else "right"
+        )
+        self.handover_tactile = self.place_handover_task and effective_hand == "right"
         object_label = self.state.grasp_confirmed_label
         grasp_confirmed = self.state.grasp_confirmed
 
@@ -916,6 +921,9 @@ class GraspDemoApp:
                 handover_kwargs["timeout_prompt"] = timeout_prompt
             if callable(goodbye_prompt):
                 handover_kwargs["goodbye_prompt"] = goodbye_prompt
+            release_prompt = getattr(voice_output, "play_reply_thanks", None)
+            if self.handover_tactile and callable(release_prompt):
+                handover_kwargs["release_prompt"] = release_prompt
             self.place_future = self.action_executor.submit(
                 self.robot_actions.publish_handover,
                 **handover_kwargs,
@@ -1002,7 +1010,7 @@ class GraspDemoApp:
             self.restart_grasp_pipeline_after_place()
 
     def update_handover_status(self) -> None:
-        """Expose the guarded B-key release state on the live dashboard."""
+        """Expose the guarded tactile/B release state on the live dashboard."""
         if (
             self.place_handover_task
             and self.handover_ready.is_set()
@@ -1011,7 +1019,8 @@ class GraspDemoApp:
             and not self.handover_new_round_requested.is_set()
         ):
             self.state.status = (
-                "Handover ready: B release, C fallback Place, D retry grasp"
+                f"Handover ready: {'tactile pull release' if getattr(self, 'handover_tactile', False) else 'B release'}, "
+                "C fallback Place, D retry grasp"
             )
 
     def publish_place(self) -> None:
@@ -1938,12 +1947,14 @@ class GraspDemoApp:
         if self.state.paused or is_pending(self.manual_home_future):
             return True
 
-        # B keeps its existing manual-FlowPose behavior outside handover. It
-        # becomes a guarded release confirmation only after the hand has
-        # actually reached HANDOVER_XYZ; an early B press is ignored.
+        # Right-hand handover uses tactile pull instead of B. Other manual
+        # handovers still accept B only after reaching the handover pose.
         if key == KEY_FLOWPOSE and bool(
             getattr(self, "place_handover_task", False)
         ):
+            if getattr(self, "handover_tactile", False):
+                self.state.status = "Tactile handover: B disabled; pull after ARMED, C fallback, D retry"
+                return True
             new_round_requested = getattr(
                 self, "handover_new_round_requested", None
             )

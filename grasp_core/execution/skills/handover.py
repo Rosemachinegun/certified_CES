@@ -11,6 +11,7 @@ from typing import Callable
 import numpy as np
 
 from add.thanks import execute_thanks, gesture_hand_for_grasp_hand
+from add.tac import POLL_INTERVAL_SEC, TactileHandover
 from add.new_round import (
     NEW_ROUND_REQUESTED_STATUS,
     return_grasp_hand_home_slowly,
@@ -34,7 +35,7 @@ from grasp_core.execution.stop_control import publisher_stop_requested
 LEFT_HANDOVER_XYZ = (0.65, 0.253, 0.87)
 POST_RELEASE_HOLD_SEC = 0.5
 HANDOVER_CONFIRM_POLL_SEC = 0.1
-HANDOVER_CONFIRM_TIMEOUT_SEC = 7.0
+HANDOVER_CONFIRM_TIMEOUT_SEC = 4.0
 
 
 def _release_failed(status: str) -> bool:
@@ -88,8 +89,10 @@ def execute_handover_after_grasp(
     object_type: str | None = None,
     timeout_prompt: Callable[[], object] | None = None,
     goodbye_prompt: Callable[[], object] | None = None,
+    tactile: TactileHandover | None = None,
+    release_prompt: Callable[[], object] | None = None,
 ) -> SkillResult:
-    """Move to handover; B releases, X falls back, and D retries the grasp."""
+    """Move to handover; tactile/B releases, C falls back, D retries."""
     hand = normalize_hand(hand)
     if not bool(grasp_confirmed):
         status = f"{hand} handover blocked: grasp is not confirmed"
@@ -141,16 +144,21 @@ def execute_handover_after_grasp(
         thanks_preflight_error = exc
         print(f"[handover] thank-you preflight failed: {exc}", flush=True)
 
+    if tactile is not None:
+        tactile.arm()
     ready_event.set()
     print(
         f"[handover] {hand} reached handover pose; "
-        "press B to release, X for fallback Place, or D to retry the grasp",
+        f"{'pull after tactile ARMED to release' if tactile is not None else 'press B to release'}, "
+        "C for fallback Place, or D to retry the grasp",
         flush=True,
     )
+    release_source = "B"
     confirm_deadline = time.monotonic() + HANDOVER_CONFIRM_TIMEOUT_SEC
-    while not release_requested.wait(timeout=HANDOVER_CONFIRM_POLL_SEC):
+    poll_interval = POLL_INTERVAL_SEC if tactile is not None else HANDOVER_CONFIRM_POLL_SEC
+    while not release_requested.wait(timeout=poll_interval):
         if publisher_stop_requested(publisher):
-            return SkillResult(False, f"STOPPED while {hand} awaited B release")
+            return SkillResult(False, f"STOPPED while {hand} awaited handover release")
         if new_round_requested is not None and new_round_requested.is_set():
             ready_event.clear()
             home_status = return_grasp_hand_home_slowly(
@@ -204,11 +212,30 @@ def execute_handover_after_grasp(
                 f"{place_result.status}",
             )
 
+        if tactile is not None and tactile.poll():
+            if publisher_stop_requested(publisher):
+                return SkillResult(False, f"STOPPED before {hand} tactile release")
+            if ((fallback_requested is not None and fallback_requested.is_set())
+                    or (new_round_requested is not None and new_round_requested.is_set())):
+                continue
+            release_source = "tactile"
+            release_requested.set()
+            break
+
+    ready_event.clear()
+    if publisher_stop_requested(publisher):
+        return SkillResult(False, f"STOPPED before {hand} handover release")
     release_status = send_gripper_signal("release", args, hand=hand)
     if _release_failed(release_status):
         status = f"{hand} handover release failed: {release_status}"
         print(f"[handover] {status}", flush=True)
         return SkillResult(False, status)
+
+    if release_source == "tactile" and release_prompt is not None:
+        try:
+            release_prompt()
+        except Exception as exc:
+            print(f"[handover] reply-thanks prompt failed: {exc}", flush=True)
 
     thanks_result: list[str] = []
 
@@ -292,7 +319,7 @@ def execute_handover_after_grasp(
     status = (
         f"{hand} handover complete; "
         f"xyz=({target_position[0]:.3f},{target_position[1]:.3f},"
-        f"{target_position[2]:.3f})m release_confirmed_by=B; "
+        f"{target_position[2]:.3f})m release_confirmed_by={release_source}; "
         f"release={release_status}; post_release_hold={POST_RELEASE_HOLD_SEC:.1f}s; "
         f"{thanks_status}; {home_status}; {goodbye_status}; {wave_status}; "
         f"waypoints={len(waypoints)} count={count}"
