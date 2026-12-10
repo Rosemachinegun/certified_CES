@@ -1,0 +1,52 @@
+先启动机器人，再启动模型。顺序如下：
+
+终端 1：启动底层控制器，保持运行
+conda deactivate
+cd /home/kewei/apex-main/apex
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+export APEX_ROBOT_PLATFORM=pro
+
+ros2 launch marvin_ros_control bringup_control_matrix.launch.py \
+  arm_model:=m6_696 base_model:=new
+  
+  
+  
+  
+终端 2：启动 IK，保持运行，不要关终端 1
+conda deactivate
+cd /home/kewei/apex-main/apex
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+export APEX_ROBOT_PLATFORM=pro
+
+ros2 launch marvin_qp_controller request_ik_tester.launch.py \
+  arm_model:=m6_696 \
+  base_model:=new \
+  scene_file:=matrix/m6_696.xml \
+  use_rviz:=true \
+  use_interactive_marker:=true \
+  joint_cmd_mux_initial_input:=1
+  
+  
+  
+  
+终端 3：手臂静止时设置关节阻抗模式
+conda deactivate
+source /opt/ros/humble/setup.bash
+source /home/kewei/apex-main/apex/install/setup.bash
+
+ros2 service call /control/set_ready std_srvs/srv/Trigger "{}"
+ros2 service call /control/set_mode marvin_msgs/srv/Int "{data: 3}"
+ros2 service call /control/set_input marvin_msgs/srv/Int "{data: 1}"
+
+
+终端 4：grasp模型
+conda activate flowpose
+cd /home/kewei/922/marvinGrasp
+python flowpose_request_ik_tester.py
+
+
+
+
+
