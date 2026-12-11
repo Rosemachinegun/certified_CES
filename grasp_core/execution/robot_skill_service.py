@@ -270,6 +270,8 @@ def action_failed(status: object) -> bool:
     text = str(status)
     return (
         "ERR " in text
+        or "BUSY " in text
+        or "Gripper command failed" in text
         or "failed exit_code=" in text
         or "Failed to send" in text
         or "Invalid " in text

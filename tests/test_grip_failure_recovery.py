@@ -1,9 +1,11 @@
 from argparse import Namespace
 from concurrent.futures import Future
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
 
+from add.voice import VoiceGraspInput
 from grasp_core.tools.flowpose_request_ik_app import GraspDemoApp, RetryStage
 from grasp_core.execution.skills.grasp import GripFailedMinLimit, execute_grip_at_pose
 from grasp_core.core.types.robot_target_pose import TargetObjectPose
@@ -232,6 +234,76 @@ def test_nonpositive_retry_limit_remains_unlimited() -> None:
     assert app.state.retry_attempts == 21
     assert app.voice_output.regrasp_oopsy_calls == 1
     assert app.voice_output.grasp_failed_calls == 0
+
+
+@pytest.mark.parametrize("retry_enabled", [True, False])
+def test_terminal_recovery_releases_voice_round_for_next_a(retry_enabled) -> None:
+    app = GraspDemoApp.__new__(GraspDemoApp)
+    app.args = Namespace(grip_retry_loop=retry_enabled, grip_retry_max_attempts=1)
+    app.state = app_state()
+    app.state.retry_stage = RetryStage.RECOVERY
+    app.state.retry_attempts = 1
+    app.state.retry_will_regrasp = False
+    recovery = Future()
+    app.state.recovery_futures = [recovery]
+    app.voice_input = VoiceGraspInput()
+    app.voice_input.activate("toy", handover=True)
+    app.voice_output = Mock(running=False)
+    app.voice_output.play_welcome.return_value = "Voice prompt playing"
+    app.robot_actions = Mock()
+    app.robot_busy = Mock(return_value=False)
+    app.publish_wave = Mock(return_value=True)
+    app.manual_home_future = None
+
+    # While HOME is still pending, A must not start another round.
+    app.update_recovery()
+    app.handle_key(ord("a"), None)
+    app.voice_output.play_welcome.assert_not_called()
+    assert app.voice_input.task_active
+
+    recovery.set_result("Published right home target")
+    app.update_recovery()
+    assert not app.voice_input.task_active
+    assert not app.voice_input.active_handover
+    assert app.state.retry_stage is RetryStage.IDLE
+    assert not app.state.replan_pending
+
+    app.handle_key(ord("a"), None)
+    app.voice_output.play_welcome.assert_called_once_with()
+    app.publish_wave.assert_called_once_with()
+    assert app.voice_intro_active
+
+
+def test_recovery_keeps_voice_target_when_another_retry_is_pending() -> None:
+    app = GraspDemoApp.__new__(GraspDemoApp)
+    app.state = app_state()
+    app.state.retry_stage = RetryStage.RECOVERY
+    app.state.retry_will_regrasp = True
+    app.voice_input = VoiceGraspInput()
+    app.voice_input.activate("toy", handover=True)
+
+    app.update_recovery()
+
+    assert app.state.replan_pending
+    assert app.voice_input.active_target == "toy"
+    assert app.voice_input.active_handover
+
+
+@pytest.mark.parametrize("stage", [RetryStage.SAM3, RetryStage.FLOWPOSE])
+def test_failed_retry_perception_releases_voice_round(stage) -> None:
+    app = GraspDemoApp.__new__(GraspDemoApp)
+    app.state = app_state()
+    app.state.retry_stage = stage
+    app.voice_input = VoiceGraspInput()
+    app.voice_input.activate("toy", handover=True)
+    app.voice_output = Mock()
+
+    app.advance_replan_state(None)
+
+    assert app.state.retry_stage is RetryStage.IDLE
+    assert not app.voice_input.task_active
+    assert not app.voice_input.active_handover
+    app.voice_output.play_task_failed.assert_called_once_with()
 
 
 def app_state():

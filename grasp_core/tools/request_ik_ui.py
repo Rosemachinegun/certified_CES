@@ -56,7 +56,7 @@ def make_dashboard(
     footer = np.full((footer_h, body.shape[1], 3), 26, dtype=np.uint8)
     place_text = "auto place on" if place_enabled else "auto place off"
     text = (
-        f"V:auto grasp | A:voice | Z:SAM3+FlowPose | B:FlowPose | X:target | "
+        f"V:auto grasp | A:voice | Z:SAM3+FlowPose | B:voice goodbye / FlowPose | X:target | "
         f"Handover: tactile pull | C:fallback | D:retry | S:pause | "
         f"H:both home | W:wave | L/P:grip/release | "
         f"{place_text} | Q/Esc: quit | "

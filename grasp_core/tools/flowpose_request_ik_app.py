@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sys
 import time
+import traceback
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from enum import Enum
@@ -66,7 +67,7 @@ from grasp_core.execution.robot_skill_service import (  # noqa: E402
 from grasp_core.execution.skills.grasp import GRASP_PLANNER  # noqa: E402
 from grasp_core.planning.grasp.policies.ribbon import assume_grasp_success  # noqa: E402
 from grasp_core.planning.grasp.planner import UnifiedGraspPlanner  # noqa: E402
-from add.voice import VoiceGraspInput  # noqa: E402
+from add.voice import VoiceGraspInput, requests_recommendation  # noqa: E402
 from add.voice_output import (  # noqa: E402
     START_RECOGNITION,
     START_RECOMMENDED_GIFT,
@@ -213,6 +214,8 @@ class GraspDemoApp:
         self.voice_intro_prompt_done = False
         self.voice_intro_wave_done = False
         self.voice_recognition_attempt = 0
+        self.goodbye_home_pending = False
+        self.goodbye_after_recognition = False
         self.gripper_interrupted = False
 
         sam_kwargs, flowpose_kwargs, capture_dir = build_runner_kwargs(args)
@@ -319,6 +322,9 @@ class GraspDemoApp:
 
     def close(self) -> None:
         """Release all resources. Safe to call after partial startup."""
+        # Stop motion before potentially blocking audio/web/camera cleanup.
+        if self.ik_publisher is not None:
+            self.ik_publisher.request_stop()
         self.voice_output.close()
         self.voice_input.close()
         if self.tablet_web is not None:
@@ -326,8 +332,6 @@ class GraspDemoApp:
             self.tablet_web = None
         self.camera.close()
 
-        if self.ik_publisher is not None:
-            self.ik_publisher.request_stop()
         self.action_executor.shutdown(wait=True, cancel_futures=True)
         if self.ik_publisher is not None:
             self.ik_publisher.close()
@@ -899,7 +903,7 @@ class GraspDemoApp:
         if self.place_handover_task:
             voice_output = getattr(self, "voice_output", None)
             timeout_prompt = (
-                getattr(voice_output, "play_no_handover_and_wait", None)
+                getattr(voice_output, "play_no_handover_then_goodbye", None)
                 if voice_output is not None
                 else None
             )
@@ -1332,6 +1336,13 @@ class GraspDemoApp:
             else:
                 s.status = "Recovery done; grip retry loop disabled"
 
+            # HOME has completed and no retry will follow. Release the voice
+            # round as well, otherwise A remains blocked by task_active.
+            voice_input = getattr(self, "voice_input", None)
+            if voice_input is not None:
+                voice_input.finish_task()
+            self.voice_recognition_attempt = 0
+
         print(f"[grip_retry] {s.status}", flush=True)
 
     def advance_replan_state(self, bundle) -> None:
@@ -1360,6 +1371,9 @@ class GraspDemoApp:
             if s.sam_result is None:
                 s.retry_stage = RetryStage.IDLE
                 s.status = "Retry SAM3 failed; stopping automatic replan"
+                if getattr(self, "voice_input", None) is not None:
+                    if self.voice_input.task_active:
+                        self.fail_voice_task()
                 return
 
             s.retry_stage = RetryStage.FLOWPOSE
@@ -1373,6 +1387,9 @@ class GraspDemoApp:
             if not s.base_targets:
                 s.retry_stage = RetryStage.IDLE
                 s.status = "Retry FlowPose produced no target; stopping automatic replan"
+                if getattr(self, "voice_input", None) is not None:
+                    if self.voice_input.task_active:
+                        self.fail_voice_task()
                 return
 
             s.retry_stage = RetryStage.IDLE
@@ -1663,6 +1680,14 @@ class GraspDemoApp:
             or bool(getattr(voice_output, "running", False))
         ):
             status = "Voice command ignored: robot busy"
+            print(
+                "[voice] A blocked: "
+                f"robot_busy={self.robot_busy()}, "
+                f"task_active={self.voice_input.task_active}, "
+                f"intro_active={bool(getattr(self, 'voice_intro_active', False))}, "
+                f"prompt_running={bool(getattr(voice_output, 'running', False))}",
+                flush=True,
+            )
         elif self.voice_input.recognition_running:
             status = "Voice recognition already running"
         elif self.robot_actions is None:
@@ -1684,8 +1709,11 @@ class GraspDemoApp:
             status = f"{status}; right-arm wave running"
         if status:
             self.state.status = status
+            print(f"[voice] {status}", flush=True)
 
-    def request_recommended_gift(self) -> None:
+    def request_recommended_gift(
+        self, *, recognition_complete: bool = False
+    ) -> None:
         """Play the E-key prompt before starting the toy handover workflow."""
         voice_output = getattr(self, "voice_output", None)
         if voice_output is None:
@@ -1694,7 +1722,10 @@ class GraspDemoApp:
         if (
             self.robot_busy()
             or self.voice_input.task_active
-            or self.voice_input.recognition_running
+            or (
+                self.voice_input.recognition_running
+                and not recognition_complete
+            )
             or voice_output.running
         ):
             self.state.status = "Recommended gift ignored: robot or voice is busy"
@@ -1796,6 +1827,12 @@ class GraspDemoApp:
     def collect_voice_result(self) -> None:
         """Apply one completed STT result on the application thread."""
         if (
+            bool(getattr(self, "goodbye_after_recognition", False))
+            and not bool(getattr(self.voice_input, "recognition_running", False))
+        ):
+            self.request_goodbye_and_home()
+            return
+        if (
             bool(getattr(self, "voice_intro_active", False))
             and not bool(getattr(self, "voice_intro_wave_done", False))
         ):
@@ -1807,6 +1844,11 @@ class GraspDemoApp:
             return
         self.state.status = parsed.status
         if self.state.paused:
+            return
+        if requests_recommendation(parsed.text):
+            self.voice_input.finish_task()
+            self.voice_recognition_attempt = 0
+            self.request_recommended_gift(recognition_complete=True)
             return
         if parsed.target is None:
             attempt = int(getattr(self, "voice_recognition_attempt", 0))
@@ -1843,6 +1885,80 @@ class GraspDemoApp:
             voice_output.play_task_failed()
         self.voice_recognition_attempt = 0
         self.voice_input.finish_task()
+
+    def request_goodbye_and_home(self) -> bool:
+        """End the completed voice round, say goodbye, and queue a safe HOME."""
+        voice_input = getattr(self, "voice_input", None)
+        if voice_input is None:
+            return False
+        voice_round_active = bool(
+            getattr(voice_input, "task_active", False)
+            or int(getattr(self, "voice_recognition_attempt", 0)) > 0
+        )
+        if not voice_round_active:
+            return False
+        self.goodbye_after_recognition = False
+
+        voice_output = getattr(self, "voice_output", None)
+        if voice_output is not None:
+            voice_output.cancel()
+            play_b_goodbye = getattr(
+                voice_output, "play_b_goodbye", voice_output.play_goodbye
+            )
+            self.state.status = play_b_goodbye()
+        else:
+            self.state.status = "Goodbye prompt unavailable"
+        voice_input.cancel()
+        self.voice_recognition_attempt = 0
+        self._clear_voice_intro()
+        self.state.pipeline_stage = PipelineStage.IDLE
+        self.state.pipeline_grasp_on_done = True
+        self.state.continuous_grasp_pending = False
+        self.reset_retry()
+        self.state.grasp_confirmed = False
+        self.state.grasp_confirmed_hand = None
+        self.state.grasp_confirmed_label = None
+        self.state.home_needs_sync.update({"left", "right"})
+        self.goodbye_home_pending = True
+        if getattr(self.state, "drop_recovery_futures", ()):
+            self.state.drop_recovery_cancelled = True
+        self.state.drop_regrasp_pending = False
+
+        if self.ik_publisher is not None:
+            self.ik_publisher.request_stop()
+        self.advance_goodbye_home()
+        return True
+
+    def advance_goodbye_home(self) -> None:
+        """Wait for cancelled work to exit, then move both arms HOME."""
+        if not bool(getattr(self, "goodbye_home_pending", False)):
+            return
+        pending = (
+            getattr(self.state, "sam_future", None),
+            getattr(self.state, "flowpose_future", None),
+            getattr(self, "grasp_future", None),
+            getattr(self, "place_future", None),
+            getattr(self, "manual_home_future", None),
+            getattr(self, "wave_future", None),
+            getattr(self, "gripper_future", None),
+        )
+        if any(is_pending(future) for future in pending):
+            self.state.status = "No gift requested: stopping current action before HOME"
+            return
+        if getattr(self.state, "recovery_futures", ()):
+            self._collect_recovery_results()
+            if self.state.recovery_futures:
+                self.state.status = "No gift requested: waiting for recovery before HOME"
+                return
+        if getattr(self.state, "drop_recovery_futures", ()):
+            self.state.status = "No gift requested: waiting for recovery before HOME"
+            return
+
+        self.goodbye_home_pending = False
+        self.wave_recovery_required = False
+        if self.ik_publisher is not None:
+            self.ik_publisher.clear_stop()
+        self.publish_manual_home(("left", "right"))
 
     def publish_tablet_state(self, bundle) -> None:
         """Publish the latest in-memory perception result to the tablet UI."""
@@ -1945,7 +2061,26 @@ class GraspDemoApp:
             return True
 
         if self.state.paused or is_pending(self.manual_home_future):
+            if key == KEY_VOICE:
+                print(
+                    "[voice] A blocked: "
+                    f"paused={self.state.paused}, "
+                    f"HOME_running={is_pending(self.manual_home_future)}",
+                    flush=True,
+                )
             return True
+
+        if key == KEY_FLOWPOSE:
+            voice_input = getattr(self, "voice_input", None)
+            if (
+                bool(getattr(voice_input, "recognition_running", False))
+                and int(getattr(self, "voice_recognition_attempt", 0)) > 0
+            ):
+                self.goodbye_after_recognition = True
+                self.state.status = "B queued: voice recording will finish before goodbye and HOME"
+                return True
+            if self.request_goodbye_and_home():
+                return True
 
         # Right-hand handover uses tactile pull instead of B. Other manual
         # handovers still accept B only after reaching the handover pose.
@@ -2073,11 +2208,13 @@ class GraspDemoApp:
             self.collect_wave_result()
             self._collect_gripper_result()
             self.update_drop_recovery()
+            self.advance_goodbye_home()
             if not self.state.paused:
                 self.update_recovery()
-                self.advance_drop_regrasp()
                 self.advance_continuous_grasp()
-                self.advance_replan_state(bundle)
+                if not self.goodbye_home_pending:
+                    self.advance_drop_regrasp()
+                    self.advance_replan_state(bundle)
             self.publish_tablet_state(bundle)
             self.render(bundle)
 
@@ -2091,6 +2228,13 @@ def main() -> int:
     try:
         app.open()
         return app.run()
+    except BaseException:
+        # Otherwise Python only prints the original error AFTER close(),
+        # which may wait on hardware/workers and look like an unresponsive UI.
+        print("[app] Main loop exited with an exception; stopping and cleaning up:",
+              file=sys.stderr, flush=True)
+        traceback.print_exc()
+        raise
     finally:
         app.close()
 

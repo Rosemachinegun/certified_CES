@@ -29,7 +29,7 @@ VOICE_AUTO_GAIN = float(os.getenv("VOICE_AUTO_GAIN", "8.0"))
 VOICE_LANGUAGE = os.getenv("VOICE_LANGUAGE", "en")
 VOICE_HOTWORDS = {
     "en": (
-        "Marvin give me pick up grab take bring hand me white toy toy doll "
+        "Marvin give me pick up grab take bring hand me white toy toy doll like "
         "figurine plush toy stuffed toy teddy bear pencil case pencil box "
         "stationery box container storage box black case black container black box"
     ),
@@ -43,13 +43,13 @@ VOICE_HOTWORDS = {
 WHITE_TOY_KEYWORDS = (
     # Keep generic toy names because there is only one graspable toy class.
     "白色玩具", "白玩具", "毛绒玩具", "玩偶", "娃娃", "公仔", "玩具",
-    "whitetoy", "stuffedtoy", "plushtoy", "teddybear", "figurine", "doll", "toy","door","front",
+    "whitetoy", "stuffedtoy", "plushtoy", "teddybear", "figurine", "doll", "toy","door","front","plush toy"
 )
 BLACK_BOX_KEYWORDS = (
     # Keep generic box names because there is only one graspable box class.
     "黑色收纳盒", "黑色容器", "黑色盒子", "黑盒", "文具盒", "铅笔盒", "笔盒", "收纳盒", "盒子", "容器",
     "blackcontainer", "blackcase", "blackbox", "stationerybox", "pencilcase",
-    "pencilbox", "storagebox", "container", "case", "box", "pen",
+    "pencilbox", "storagebox", "container", "case", "box", "pen","pencase"
 )
 
 
@@ -260,8 +260,13 @@ def requests_handover(text: str) -> bool:
     return any(
         phrase in command for phrase in ("我想要", "递给我", "给我推荐一个")
     ) or any(
-        phrase in command for phrase in ("giveme", "handme", "bringme", "wanta")
+        phrase in command for phrase in ("giveme", "handme", "bringme", "wanta","likea","maybe","recommend")
     )
+
+
+def requests_recommendation(text: str) -> bool:
+    """Return whether an English transcript asks for a recommendation."""
+    return re.search(r"\b(?:recommend|suggest|recommendation|surprise)\b", text, flags=re.IGNORECASE) is not None
 
 
 def parse_voice_target(text: str) -> str | None:

@@ -1,11 +1,20 @@
-/home/kewei/922/marvinGrasp/grasp_core/core/math/pose.py line.451
+# 按键说明
 
-def select_ik_hand(position_xyz: np.ndarray, hand_mode: str) -> str:
-    if hand_mode in {"left", "right"}:
-        return hand_mode
-    return "left" if float(position_xyz[1]) > 0.1 else "right"
+# 按键说明
+
+- A：开始语音交互。系统会先播放开场白，再开始录音识别。
+- B：语音交互结束时按 B，会在录音完成后播放告别并让机械臂回到 HOME。
+- C：交接备用操作。机械臂到达交接位置后，按 C 表示无人接收，放置到旁边的区域。
+- D：交接时表示这次没抓稳，请求机械臂回 HOME，重新开始一轮抓取。
+
+## 操作流程
 
 
-/home/kewei/922/marvinGrasp/grasp_core/execution/config.py line.44
+### 语音取物或递交
 
-target_trajectory_speed_mps: float = 0.15
+1. 按 A，等待开场提示和挥手动作完成后再说出要拿的物品，或提出递交/推荐请求。
+2. 系统识别指令后会寻找目标并尝试抓取。若请求递交，机械臂到达交接位置并显示准备好后，再按 **B** 确认放手；右手交接按屏幕提示将物品取走即可。
+3. 如果备用交接流程适用，按 C；如果这次没抓稳，按 D 请求回 HOME 并重新开始一轮。
+4. 语音操作结束后按 B，系统会在录音结束后播放告别并让机械臂回 HOME。
+
+如果按键没有反应，先看屏幕状态：任务运行中或暂停时，部分按键会被忽略。及时补充被送出的礼品。

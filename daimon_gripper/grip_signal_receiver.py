@@ -78,6 +78,7 @@ class GripSignalReceiver:
         self.token = args.token
         self.lock = threading.Lock()
         self.running = False
+        self.command_started_at: float | None = None
         self.last_result = "idle"
         self.feedback_grip: LingkongGrip | None = None
 
@@ -93,6 +94,11 @@ class GripSignalReceiver:
 
     def ensure_feedback_grip(self) -> tuple[LingkongGrip | None, str]:
         if self.feedback_grip is not None:
+            client = getattr(self.feedback_grip, "client", None)
+            if getattr(client, "is_connected", None) is False:
+                print("[gripper] cached connection lost; reconnecting before command", flush=True)
+                self.close_feedback_grip()
+        if self.feedback_grip is not None:
             return self.feedback_grip, "cached"
         grip = init_gripper(self.args, command="check")
         if grip is None:
@@ -105,10 +111,15 @@ class GripSignalReceiver:
         if grip is None:
             return 1
         if command == "grip":
-            return self.runner.grip(grip)
-        if command == "release":
-            return self.runner.release(grip)
-        raise ValueError(f"unsupported cached motion command: {command}")
+            code = self.runner.grip(grip)
+        elif command == "release":
+            code = self.runner.release(grip)
+        else:
+            raise ValueError(f"unsupported cached motion command: {command}")
+        if getattr(getattr(grip, "client", None), "is_connected", None) is False:
+            self.close_feedback_grip()
+            return 1
+        return code
 
     def run_feedback(self) -> tuple[int, str]:
         if bool(getattr(self.args, "calibrate_each_command", False)):
@@ -137,8 +148,13 @@ class GripSignalReceiver:
     def run_command(self, command: str) -> tuple[bool, str]:
         with self.lock:
             if self.running:
-                return False, "BUSY command already running"
+                elapsed = time.monotonic() - self.command_started_at
+                return False, (
+                    f"BUSY command already running: {self.last_result}; "
+                    f"elapsed={elapsed:.1f}s"
+                )
             self.running = True
+            self.command_started_at = time.monotonic()
             self.last_result = f"{command} running"
 
         if command != "feedback":
@@ -183,6 +199,7 @@ class GripSignalReceiver:
         finally:
             with self.lock:
                 self.running = False
+                self.command_started_at = None
 
     def status_reply(self) -> str:
         with self.lock:

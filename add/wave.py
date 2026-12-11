@@ -56,11 +56,13 @@ SET_INPUT_SERVICE = '/control/set_input'
 REPLAY_INPUT = 4
 REQUEST_IK_INPUT = 1
 MAX_START_TO_READY_DELTA_RAD = 1.50
-# Keep the captured HOME envelope tight except for joint 6: the configured
-# Cartesian HOME can settle 0.308 rad from that historical joint capture.
+# The Cartesian HOME can settle at different joints than the historical
+# capture: joint 6 differs by 0.308 rad; the user-confirmed H-key HOME on
+# 2026-12-11 differed by 0.138 rad at joint 2 and 0.143 rad at joint 7.
+# Allow a small margin for those joints while keeping the others tight.
 # This is a start envelope only; return verification stays at 0.03 rad.
 HOME_START_TOLERANCE_RAD = 0.12
-HOME_START_TOLERANCES_RAD = (0.12, 0.12, 0.12, 0.12, 0.12, 0.35, 0.12)
+HOME_START_TOLERANCES_RAD = (0.12, 0.16, 0.12, 0.12, 0.12, 0.35, 0.16)
 STATIONARY_VELOCITY_RAD_S = 0.02
 STATIONARY_DURATION_SEC = 0.20
 REPLAY_PRIME_SEC = 0.08

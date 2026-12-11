@@ -30,6 +30,9 @@ RECOMMENDED_GIFT_FILE = Path(
     "03_2_task_accepted/04_let_me_pick_a_gift_for_you.mp3"
 )
 REPLY_THANKS_SEQUENCE = ("05_1_reply_thanks",)
+B_GOODBYE_THANKS_FILE = Path(
+    "05_1_reply_thanks/05_thank_you_for_your_time.mp3"
+)
 NO_HANDOVER_SEQUENCE = ("05_2_no_handover",)
 GOODBYE_SEQUENCE = ("06_1_goodbye",)
 START_RECOGNITION = "start_recognition"
@@ -155,12 +158,25 @@ class VoiceOutput:
         """Queue a goodbye to play concurrently with the final wave."""
         return self.play_sequence(GOODBYE_SEQUENCE)
 
-    def play_no_handover_and_wait(self) -> str:
-        """Play the no-handover response fully before fallback Place starts."""
-        status, request = self._queue_sequence(NO_HANDOVER_SEQUENCE, PROMPT_ONLY)
-        if request is not None:
-            request.done.wait()
+    def play_b_goodbye(self) -> str:
+        """Queue B's thank-you message followed by the goodbye prompt."""
+        thanks_path = self.voice_dir / B_GOODBYE_THANKS_FILE
+        if not thanks_path.is_file():
+            return f"Voice prompt unavailable: file not found: {thanks_path}"
+        try:
+            goodbye_files = self._select_files(GOODBYE_SEQUENCE)
+        except (OSError, RuntimeError) as exc:
+            return f"Voice prompt unavailable: {exc}"
+        status, _request = self._queue_files(
+            (thanks_path, *goodbye_files), PROMPT_ONLY
+        )
         return status
+
+    def play_no_handover_then_goodbye(self) -> str:
+        """Queue no-handover and goodbye while fallback Place proceeds."""
+        return self.play_sequence(
+            (*NO_HANDOVER_SEQUENCE, *GOODBYE_SEQUENCE), purpose=PROMPT_ONLY
+        )
 
     def play_sequence(
         self,

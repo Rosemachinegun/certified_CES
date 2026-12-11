@@ -65,7 +65,18 @@ def test_measured_home_is_accepted_and_preserved(wave, monkeypatch, delta):
     assert elapsed >= wave.STATIONARY_DURATION_SEC
 
 
-@pytest.mark.parametrize('joint,delta', [(5, 0.36), (0, 0.13), (4, 0.13), (6, 0.13)])
+def test_confirmed_december_home_is_accepted_and_preserved(wave, monkeypatch):
+    right = [-2.8830934550, -1.4128891168, 1.7289650592, -2.3733705476,
+             0.2217437472, -0.1652780409, 0.0016061258]
+    positions = [0.0] * 7 + right
+    result, _ = run_gate(wave, monkeypatch, [(positions, [0.001] * 14)])
+    assert result == (positions[:7], right)
+
+
+@pytest.mark.parametrize('joint,delta', [
+    (5, 0.36), (0, 0.13), (2, 0.13), (3, 0.13), (4, 0.13),
+    (1, 0.161), (1, -0.161), (6, 0.161), (6, -0.161),
+])
 def test_outside_home_still_rejected(wave, monkeypatch, joint, delta):
     with pytest.raises(RuntimeError, match=f'joint {joint + 1} error='):
         run_gate(wave, monkeypatch, [sample(wave, joint=joint, delta=delta)])

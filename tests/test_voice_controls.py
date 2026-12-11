@@ -354,7 +354,7 @@ def test_voice_handover_uses_dedicated_action_and_clears_grasp_state() -> None:
         ready_event=app.handover_ready,
         fallback_requested=app.handover_fallback_requested,
         new_round_requested=app.handover_new_round_requested,
-        timeout_prompt=app.voice_output.play_no_handover_and_wait,
+        timeout_prompt=app.voice_output.play_no_handover_then_goodbye,
         goodbye_prompt=app.voice_output.play_goodbye,
     )
     future.set_result(SimpleNamespace(

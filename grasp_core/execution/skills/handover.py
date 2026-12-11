@@ -32,7 +32,7 @@ from grasp_core.execution.skills.place import execute_fixed_place_after_grasp
 from grasp_core.execution.stop_control import publisher_stop_requested
 
 
-LEFT_HANDOVER_XYZ = (0.65, 0.253, 0.87)
+LEFT_HANDOVER_XYZ = (0.65, 0.253, 0.91)
 POST_RELEASE_HOLD_SEC = 0.5
 HANDOVER_CONFIRM_POLL_SEC = 0.1
 HANDOVER_CONFIRM_TIMEOUT_SEC = 4.0

@@ -417,7 +417,9 @@ def _send_single_gripper_signal(
         print(f"[gripper:{label}] {status}", flush=True)
         return status
 
-    ok = not reply.startswith("ERR")
+    ok = reply.startswith("OK ")
+    if not ok and not reply.startswith("ERR"):
+        reply = f"ERR {reply or 'empty receiver reply'}"
     action = "Sent" if ok else "Gripper command failed"
     status = f"{action} {label} gripper {command} to {host}:{port}"
     if reply:
