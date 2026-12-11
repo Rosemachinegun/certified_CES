@@ -1,0 +1,31 @@
+Metadata-Version: 2.4
+Name: dmrobotics
+Version: 1.2.13.1
+Summary: Daimon tactile sensor SDK
+Author: wanshixing
+Requires-Python: >=3.8,<3.13
+Description-Content-Type: text/plain
+Requires-Dist: numpy>=1.20
+Requires-Dist: h5py>=3.8
+Requires-Dist: cryptography>=41.0.0
+Requires-Dist: opencv-contrib-python<=4.11.0.84,>=4.6.0.66
+Requires-Dist: scipy<=1.15.3,>=1.7.3
+Requires-Dist: grpcio>=1.70.0
+Requires-Dist: protobuf>=3.20.0
+Requires-Dist: grpcio-tools>=1.70.0
+Requires-Dist: pyudev
+Requires-Dist: onnxruntime-gpu<1.23.0,>=1.19.0
+Requires-Dist: dearpygui
+Provides-Extra: gpu
+Requires-Dist: tensorrt-cu12>=10.0.1; extra == "gpu"
+Requires-Dist: onnx<=1.17.0,>=1.14.0; extra == "gpu"
+Requires-Dist: cupy-cuda12x<=13.6.0,>=12.1.0; extra == "gpu"
+Dynamic: author
+Dynamic: description
+Dynamic: description-content-type
+Dynamic: provides-extra
+Dynamic: requires-dist
+Dynamic: requires-python
+Dynamic: summary
+
+Daimon tactile sensor SDK: camera driver + optical flow (FastFlowNet/TensorRT/ORT) + depth/shear reconstruction.

@@ -1,0 +1,2 @@
+[console_scripts]
+dmrobotics = dmrobotics.src.cli:main

@@ -11,3 +11,13 @@ __pycache__/
 
 # Local environment activation and installation logs
 .marvin-env/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Python virtual environments
+.venv/
+venv/

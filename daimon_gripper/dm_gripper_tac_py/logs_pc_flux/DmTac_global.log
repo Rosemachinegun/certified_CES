@@ -1,0 +1,13 @@
+2026-07-26 10:28:56,480 - ERROR - [Errno 99] Cannot assign requested address
+2026-07-26 10:28:56,512 - ERROR - [Errno 99] Cannot assign requested address
+2026-07-26 11:11:32,068 - ERROR - [Errno 1] Operation not permitted
+2026-07-26 11:14:28,002 - ERROR - [Errno 99] Cannot assign requested address
+2026-07-26 11:15:08,997 - INFO - serial =X26040345
+2026-07-26 11:15:10,357 - INFO - serial =X26040546
+2026-07-26 11:24:08,281 - ERROR - [Errno 99] Cannot assign requested address
+2026-07-26 11:24:22,998 - INFO - serial =X26040345
+2026-07-26 11:25:53,642 - ERROR - [Errno 99] Cannot assign requested address
+2026-07-26 11:26:10,083 - INFO - serial =X26040345
+2026-07-26 11:27:29,639 - INFO - serial =X26040345
+2026-07-26 11:27:29,777 - INFO - serial =X26040546
+2026-07-26 11:30:02,589 - INFO - serial =X26040455
