@@ -33,7 +33,9 @@ from grasp_core.execution.stop_control import publisher_stop_requested
 
 
 LEFT_HANDOVER_XYZ = (0.65, 0.253, 0.91)
-POST_RELEASE_HOLD_SEC = 0.5
+BLACK_BOX_HANDOVER_LIFT_M = 0.03
+DEFAULT_HANDOVER_LIFT_M = 0.05
+POST_RELEASE_HOLD_SEC = 0.25
 HANDOVER_CONFIRM_POLL_SEC = 0.1
 HANDOVER_CONFIRM_TIMEOUT_SEC = 4.0
 
@@ -104,9 +106,21 @@ def execute_handover_after_grasp(
 
     start_position, start_orientation = read_current_tool_pose(publisher, hand)
     target_position = np.asarray(handover_xyz_for_hand(hand), dtype=np.float64)
-    # Preserve the grasp orientation and take a small safe lift before moving
-    # laterally. The final waypoint is the exact requested tool coordinate.
-    safe_z = max(float(start_position[2]) + 0.05, float(target_position[2]) + 0.05)
+    # Lift immediately after grasping before moving laterally to hand over.
+    # The black box needs a lower lift to clear the nearby tall toy safely.
+    object_name = str(object_type or "").strip().lower().replace(" ", "_")
+    lift_distance = (
+        BLACK_BOX_HANDOVER_LIFT_M
+        if object_name in {"black_box", "blackbox", "笔盒"}
+        else DEFAULT_HANDOVER_LIFT_M
+    )
+    if object_name in {"black_box", "blackbox", "笔盒"}:
+        safe_z = float(start_position[2]) + lift_distance
+    else:
+        safe_z = max(
+            float(start_position[2]) + lift_distance,
+            float(target_position[2]) + lift_distance,
+        )
     lift_position = np.asarray(start_position, dtype=np.float64).copy()
     lift_position[2] = safe_z
     approach_position = target_position.copy()

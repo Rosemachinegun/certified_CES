@@ -35,11 +35,8 @@ JointcmdArm, Jointfeedback, Int = load_marvin_interfaces()
 # the settled startup HOME on 2026-10-23. arm_positions is [left 7, right 7].
 P0_HOME = [-2.9408797896, -1.2749169992, 1.6755090245, -2.3479754424,
            0.2397389098, -0.2999804958, -0.1416123093]
-P1_READY = [-1.9793169822, -1.2610451257, 1.6515223321, -1.9429166301,
-            0.1983861434, -0.9749507179, -0.3569497726]
-# The two manually captured side poses were on the same side of P1. Build a
-# wave around P1 instead, using the known-safe P1->old-P2 direction. The
-# opposite/right side is intentionally smaller after the first robot test.
+# The two manually captured side poses were on the same side. The opposite
+# side is intentionally smaller after the first robot test.
 LEFT_WAVE_SCALE = 0.70
 RIGHT_WAVE_SCALE = 0.45
 P2_SIDE_A = [-1.8120288671, -1.1262941413, 1.4821815324, -2.0091112833,
@@ -55,7 +52,7 @@ SET_INPUT_SERVICE = '/control/set_input'
 
 REPLAY_INPUT = 4
 REQUEST_IK_INPUT = 1
-MAX_START_TO_READY_DELTA_RAD = 1.50
+MAX_START_TO_WAVE_DELTA_RAD = 1.50
 # The Cartesian HOME can settle at different joints than the historical
 # capture: joint 6 differs by 0.308 rad; the user-confirmed H-key HOME on
 # 2026-12-11 differed by 0.138 rad at joint 2 and 0.143 rad at joint 7.
@@ -71,7 +68,7 @@ FINAL_HOME_TIMEOUT_SEC = 4.0
 DEFAULT_MAX_VELOCITY_RAD_S = 1.00
 DEFAULT_MAX_ACCELERATION_RAD_S2 = 3.00
 WAVE_MIN_DURATION_SEC = 0.18
-HOME_TRANSITION_MIN_DURATION_SEC = 1.50
+HOME_TRANSITION_MIN_DURATION_SEC = 1.00
 MOVE_ENDPOINT_HOLD_SEC = 0.01
 
 
@@ -280,15 +277,15 @@ class WaveGreeting(Node):
 
             refusal = "wave refused: right arm did not remain stationary at HOME"
 
-            ready_errors = [abs(actual - expected)
-                            for actual, expected in zip(positions, P1_READY)]
-            max_ready_delta = max(ready_errors)
-            if max_ready_delta > MAX_START_TO_READY_DELTA_RAD:
-                joint = ready_errors.index(max_ready_delta) + 1
+            wave_errors = [abs(actual - expected)
+                           for actual, expected in zip(positions, P2_SIDE_A)]
+            max_wave_delta = max(wave_errors)
+            if max_wave_delta > MAX_START_TO_WAVE_DELTA_RAD:
+                joint = wave_errors.index(max_wave_delta) + 1
                 raise RuntimeError(
-                    "wave refused: measured HOME is too far from wave READY "
-                    f"(joint {joint} delta={max_ready_delta:.3f}rad, "
-                    f"limit={MAX_START_TO_READY_DELTA_RAD:.3f}rad)"
+                    "wave refused: measured HOME is too far from first wave pose "
+                    f"(joint {joint} delta={max_wave_delta:.3f}rad, "
+                    f"limit={MAX_START_TO_WAVE_DELTA_RAD:.3f}rad)"
                 )
 
             # Mux selection is shared by both arms. The left arm will be held
@@ -300,7 +297,7 @@ class WaveGreeting(Node):
                     self.get_logger().info(
                         "Stationary measured HOME confirmed: "
                         f"home_error={max_home_error:.4f}rad "
-                        f"start_to_ready={max_ready_delta:.4f}rad "
+                        f"start_to_wave={max_wave_delta:.4f}rad "
                         f"max_speed={max_speed:.4f}rad/s"
                     )
                     return left_positions, positions
@@ -461,15 +458,13 @@ def execute_wave(
             node.move(start, target, duration)
 
         def wave_batch() -> None:
-            go(P1_READY, P2_SIDE_A)
             for repetition in range(repetitions):
                 go(P2_SIDE_A, P3_SIDE_B)
                 if repetition + 1 < repetitions:
                     go(P3_SIDE_B, P2_SIDE_A)
 
         safe_to_restore = False
-        go(current, P1_READY, HOME_TRANSITION_MIN_DURATION_SEC)
-        node.hold(P1_READY, 0)
+        go(current, P2_SIDE_A, HOME_TRANSITION_MIN_DURATION_SEC)
         wave_batch()
 
         # Return to the exact measured starting configuration, not the nominal

@@ -86,8 +86,8 @@ class GraspConfig:
 
 @dataclass(frozen=True)
 class PlaceConfig:
-    left_xyz: tuple[float, float, float] = (0.45, 0.5, 0.75)
-    right_xyz: tuple[float, float, float] = (0.45, -0.5, 0.75)
+    left_xyz: tuple[float, float, float] = (0.45, 0.5, 0.71)
+    right_xyz: tuple[float, float, float] = (0.45, -0.5, 0.70)
     object_overrides: dict[str, tuple[float, float, float]] | None = None
     lift_height_m: float = 0.0
     safe_z_m: float = 0.85

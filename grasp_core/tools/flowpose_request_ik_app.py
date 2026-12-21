@@ -145,6 +145,9 @@ class RuntimeState:
     retry_stage: RetryStage = RetryStage.IDLE
     retry_attempts: int = 0
     retry_will_regrasp: bool = False
+    retry_round_restart_available: bool = False
+    retry_voice_target: str | None = None
+    retry_voice_handover: bool = False
     replan_pending: bool = False
     pipeline_stage: PipelineStage = PipelineStage.IDLE
     pipeline_grasp_on_done: bool = True
@@ -258,7 +261,7 @@ class GraspDemoApp:
         self.tablet_web: TabletWebService | None = None
         self.voice_input = VoiceGraspInput(
             enabled=bool(getattr(args, "voice_enabled", VOICE_ENABLED)),
-            record_seconds=float(getattr(args, "voice_record_seconds", 4.0)),
+            record_seconds=5.0,
         )
         self.voice_output = VoiceOutput()
 
@@ -493,6 +496,7 @@ class GraspDemoApp:
         """Stop automatic re-planning without touching running inference."""
         self.state.retry_stage = RetryStage.IDLE
         self.state.retry_will_regrasp = False
+        self.state.retry_round_restart_available = False
         self.state.replan_pending = False
         if reset_attempts:
             self.state.retry_attempts = 0
@@ -695,12 +699,8 @@ class GraspDemoApp:
             self.ik_publisher.clear_stop()
 
         targets = list(self.state.base_targets)
-        # Voice-triggered grasps are right-hand-only.  This is independent of
-        # the target's base-frame side and remains in force for retries.
-        active_voice_target = getattr(
-            getattr(self, "voice_input", None), "active_target", None
-        )
-        hand_override = "right" if active_voice_target is not None else None
+        # Grasp actions in this application are always right-hand-only.
+        hand_override = "right"
         next_hand = hand_override or self._selected_target_hand(targets)
         parked_hand = self.state.parked_after_place_hand
         switched_from_hand: str | None = None
@@ -762,17 +762,8 @@ class GraspDemoApp:
             self.state.status = action_status
 
     def _selected_target_hand(self, targets: list[TargetObjectPose]) -> str | None:
-        """Return the hand selected for the current target, if available."""
-        if not targets:
-            return None
-        index = min(
-            max(int(getattr(self.args, "ik_target_index", 0)), 0),
-            len(targets) - 1,
-        )
-        hand_mode = str(getattr(self.args, "ik_hand", "auto"))
-        if hand_mode in {"left", "right"}:
-            return hand_mode
-        return select_ik_hand(targets[index].base_xyz, hand_mode)
+        """Grasp actions in this application always use the right hand."""
+        return "right" if targets else None
 
     def collect_auto_home_result(self) -> None:
         """Consume the automatic HOME queued during a hand switch."""
@@ -870,9 +861,15 @@ class GraspDemoApp:
             self.state.status = "Robot action service unavailable"
             return
         self.place_voice_task = self.voice_input.task_active
-        self.place_handover_task = (
-            self.place_voice_task
-            and bool(getattr(self.voice_input, "active_handover", False))
+        # Every A-key voice task is a handover.  Do not let transcript wording
+        # or an STT intent miss route a voice grasp to the side-place action.
+        self.place_handover_task = self.place_voice_task
+        print(
+            "[place] routing "
+            f"voice_task={self.place_voice_task} "
+            f"handover_intent={bool(getattr(self.voice_input, 'active_handover', False))} "
+            f"selected={'handover' if self.place_handover_task else 'fixed_place'}",
+            flush=True,
         )
         if not hasattr(self, "handover_ready"):
             self.handover_ready = Event()
@@ -1329,6 +1326,7 @@ class GraspDemoApp:
                 and retry_max_attempts > 0
                 and s.retry_attempts >= retry_max_attempts
             ):
+                s.retry_round_restart_available = True
                 s.status = (
                     "Recovery done; grip retry limit reached "
                     f"({retry_max_attempts})"
@@ -1340,6 +1338,12 @@ class GraspDemoApp:
             # round as well, otherwise A remains blocked by task_active.
             voice_input = getattr(self, "voice_input", None)
             if voice_input is not None:
+                s.retry_voice_target = getattr(
+                    voice_input, "active_target", None
+                )
+                s.retry_voice_handover = bool(
+                    getattr(voice_input, "active_handover", False)
+                )
                 voice_input.finish_task()
             self.voice_recognition_attempt = 0
 
@@ -1780,7 +1784,7 @@ class GraspDemoApp:
                 return
             status = self.voice_input.request(
                 robot_busy=False,
-                record_seconds=3.0,
+                record_seconds=5.0,
             )
             if status:
                 self.state.status = status
@@ -1844,6 +1848,13 @@ class GraspDemoApp:
             return
         self.state.status = parsed.status
         if self.state.paused:
+            return
+        if bool(getattr(parsed, "negative", False)):
+            # A spoken cancellation has the same goodbye and safe-home path
+            # as the B key, and takes precedence over any object in the phrase.
+            if not (self.voice_input.task_active or int(getattr(self, "voice_recognition_attempt", 0)) > 0):
+                self.voice_input.activate("voice-cancel")
+            self.request_goodbye_and_home()
             return
         if requests_recommendation(parsed.text):
             self.voice_input.finish_task()
@@ -2142,6 +2153,21 @@ class GraspDemoApp:
                 self.state.status = "D detected missed grasp: returning hand HOME"
             else:
                 self.state.status = "Handover not ready: D retry ignored"
+            return True
+
+        if key == KEY_NEW_ROUND and self.state.retry_round_restart_available:
+            voice_input = getattr(self, "voice_input", None)
+            if voice_input is not None and self.state.retry_voice_target:
+                voice_input.activate(
+                    self.state.retry_voice_target,
+                    handover=self.state.retry_voice_handover,
+                )
+            if self.start_pipeline(grasp_on_done=True):
+                self.state.retry_voice_target = None
+                self.state.retry_voice_handover = False
+                self.state.status = "D: restarting grasp round from fresh capture"
+            elif voice_input is not None:
+                voice_input.finish_task()
             return True
 
         if key == KEY_CAPTURE:

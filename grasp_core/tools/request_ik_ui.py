@@ -57,7 +57,7 @@ def make_dashboard(
     place_text = "auto place on" if place_enabled else "auto place off"
     text = (
         f"V:auto grasp | A:voice | Z:SAM3+FlowPose | B:voice goodbye / FlowPose | X:target | "
-        f"Handover: tactile pull | C:fallback | D:retry | S:pause | "
+        f"Handover: tactile pull | C:fallback | D:retry/new round | S:pause | "
         f"H:both home | W:wave | L/P:grip/release | "
         f"{place_text} | Q/Esc: quit | "
         f"SAM3 pending={sam_pending} FlowPose pending={flowpose_pending} | {status}"

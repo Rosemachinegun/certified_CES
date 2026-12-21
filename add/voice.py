@@ -21,7 +21,8 @@ from typing import Callable, Protocol
 from add.settings import VOICE_ENABLED
 
 
-VOICE_RECORD_SECONDS = 2.0
+VOICE_RECORD_SECONDS = 5.0
+VOICE_POLL_SECONDS = 0.5
 VOICE_SAMPLE_RATE = 16_000
 VOICE_MIN_RMS = float(os.getenv("VOICE_MIN_RMS", "0.001"))
 VOICE_GAIN = float(os.getenv("VOICE_GAIN", "1.0"))
@@ -51,6 +52,17 @@ BLACK_BOX_KEYWORDS = (
     "blackcontainer", "blackcase", "blackbox", "stationerybox", "pencilcase",
     "pencilbox", "storagebox", "container", "case", "box", "pen","pencase"
 )
+NEGATIVE_KEYWORDS = ("不要", "别", "取消", "停止", "不需要", "不用", "no", "don't", "dont", "cancel", "stop", "never mind")
+
+
+def has_negative_intent(text: str) -> bool:
+    command = re.sub(r"[\s，。！？、,!.?]", "", text).lower()
+    return any(word.replace(" ", "") in command for word in NEGATIVE_KEYWORDS)
+
+
+def has_voice_target_keyword(text: str) -> bool:
+    command = re.sub(r"[\s，。！？、,!.?]", "", text).lower()
+    return any(name.replace(" ", "") in command for name in (*WHITE_TOY_KEYWORDS, *BLACK_BOX_KEYWORDS))
 
 
 def normalize_voice_language(language: str) -> str:
@@ -167,7 +179,7 @@ class VoiceToText:
         import sounddevice as sd
         import numpy as np
 
-        seconds = float(duration or VOICE_RECORD_SECONDS)
+        seconds = float(VOICE_RECORD_SECONDS if duration is None else duration)
         device = self.input_device
         if device is not None and device.isdigit():
             device = int(device)
@@ -179,24 +191,54 @@ class VoiceToText:
         if max_channels < 1:
             raise RuntimeError(f"Audio device has no input channels: {device_info['name']}")
         print(f"[voice] recording for {seconds:g} seconds...", flush=True)
-        audio = sd.rec(
-            int(seconds * native_rate),
-            samplerate=native_rate,
-            channels=1,
-            dtype="float32",
-            device=device,
-            blocking=True,
-        )
-        audio = np.asarray(audio, dtype=np.float32).reshape(-1)
-        # Most USB/ALSA microphones expose 44.1/48 kHz, while Whisper expects
-        # a 16 kHz waveform.  Recording at the hardware rate avoids
-        # paInvalidSampleRate, then linear interpolation performs the small
-        # downsampling without adding another audio dependency.
-        if native_rate != VOICE_SAMPLE_RATE:
-            source_x = np.linspace(0.0, 1.0, len(audio), endpoint=False)
-            target_length = int(round(len(audio) * VOICE_SAMPLE_RATE / native_rate))
+        # Accumulate short chunks and transcribe after each one. A recognized
+        # object or negation ends the remaining recording window immediately.
+        model = self._model or self._load_model()
+        chunks = []
+        audio = np.empty(0, dtype=np.float32)
+        best_partial = ""
+        consecutive_decisions = 0
+        chunk_frames = max(1, int(VOICE_POLL_SECONDS * native_rate))
+        total_frames = int(seconds * native_rate)
+        for offset in range(0, total_frames, chunk_frames):
+            count = min(chunk_frames, total_frames - offset)
+            chunk = sd.rec(count, samplerate=native_rate, channels=1,
+                           dtype="float32", device=device, blocking=True)
+            chunks.append(np.asarray(chunk, dtype=np.float32).reshape(-1))
+            native_audio = np.concatenate(chunks)
+            source_x = np.linspace(0.0, 1.0, len(native_audio), endpoint=False)
+            target_length = int(round(len(native_audio) * VOICE_SAMPLE_RATE / native_rate))
             target_x = np.linspace(0.0, 1.0, target_length, endpoint=False)
-            audio = np.interp(target_x, source_x, audio).astype(np.float32)
+            audio = (native_audio if native_rate == VOICE_SAMPLE_RATE else
+                     np.interp(target_x, source_x, native_audio).astype(np.float32))
+            segments, _info = model.transcribe(
+                audio, language=self.language, beam_size=5,
+                condition_on_previous_text=False, vad_filter=False,
+                hotwords=voice_hotwords(self.language),
+            )
+            partial = "".join(segment.text for segment in segments).strip()
+            # Keep interim text private to this worker. Only the completed
+            # utterance is queued, so the UI cannot announce a temporary
+            # "not understood" result while the five-second window is open.
+            if partial:
+                best_partial = partial
+            chunk_rms = float(np.sqrt(np.mean(audio.astype(np.float64) ** 2))) if audio.size else 0.0
+            # Do not let Whisper's short-noise hallucinations (for example,
+            # "black box" from near silence) cut off the recording window.
+            # Positive early decisions must pass the normal command parser;
+            # negatives retain priority over any object in the phrase.
+            if chunk_rms >= VOICE_MIN_RMS and (
+                has_negative_intent(partial) or parse_voice_target(partial) is not None
+            ):
+                consecutive_decisions += 1
+            else:
+                consecutive_decisions = 0
+            # A single 0.5-second Whisper hypothesis is often a hallucination
+            # from noise. Require two consecutive positive hypotheses before
+            # cutting off the recording window.
+            if consecutive_decisions >= 2:
+                print(f"[voice] early decision after {len(native_audio) / native_rate:.1f}s", flush=True)
+                break
         if VOICE_GAIN != 1.0:
             audio = np.clip(audio * VOICE_GAIN, -1.0, 1.0)
         rms = float(np.sqrt(np.mean(audio.astype(np.float64) ** 2))) if audio.size else 0.0
@@ -240,6 +282,8 @@ class VoiceToText:
                 hotwords=voice_hotwords(self.language),
             )
             text = "".join(segment.text for segment in segments).strip()
+        if not text and rms >= VOICE_MIN_RMS:
+            text = best_partial
         print(f"[voice] recognized: {text or '<no speech>'}", flush=True)
         return _TextResult(text)
 
@@ -252,13 +296,18 @@ class ParsedVoiceCommand:
     target: str | None
     status: str
     handover: bool = False
+    negative: bool = False
 
 
 def requests_handover(text: str) -> bool:
     """Return whether a transcript explicitly asks for a handover."""
     command = re.sub(r"[\s，。！？、,!.?]", "", text).lower()
     return any(
-        phrase in command for phrase in ("我想要", "递给我", "给我推荐一个")
+        phrase in command
+        for phrase in (
+            "我想要", "递给我", "递给", "交给我", "交给", "拿给我",
+            "给我拿", "给我一个", "给我推荐", "推荐给我", "给我",
+        )
     ) or any(
         phrase in command for phrase in ("giveme", "handme", "bringme", "wanta","likea","maybe","recommend")
     )
@@ -266,27 +315,22 @@ def requests_handover(text: str) -> bool:
 
 def requests_recommendation(text: str) -> bool:
     """Return whether an English transcript asks for a recommendation."""
-    return re.search(r"\b(?:recommend|suggest|recommendation|surprise)\b", text, flags=re.IGNORECASE) is not None
+    return (
+        re.search(
+            r"\b(?:recommend|suggest|recommendation|surprise)\b",
+            text,
+            flags=re.IGNORECASE,
+        )
+        is not None
+        or any(word in text for word in ("推荐", "推荐一个", "推荐给我"))
+    )
 
 
 def parse_voice_target(text: str) -> str | None:
-    """Map a short English or Chinese grasp instruction to an object label."""
+    """Map an object keyword or grasp instruction to an object label."""
     command = re.sub(r"[\s，。！？、,!.?]", "", text).lower()
     recommendation = "给我推荐一个" in command
-    if (
-        not command
-        or any(
-            word in command
-            for word in ("不要", "别", "取消", "停止", "don't", "dont", "cancel", "stop")
-        )
-        or not any(
-            verb in command
-            for verb in (
-                "夹", "抓", "拿", "取", "我想要", "递给我", "推荐",
-                "give", "hand", "bring", "pick", "grab", "take",
-            )
-        )
-    ):
+    if not command or has_negative_intent(command):
         return None
 
     # A recommendation is deliberately deterministic: use the same toy
@@ -438,6 +482,8 @@ class VoiceGraspInput:
         text = text.strip()
         if not text:
             return ParsedVoiceCommand(text="", target=None, status="Voice: no speech detected")
+        if has_negative_intent(text):
+            return ParsedVoiceCommand(text=text, target=None, status="Voice: negative command; goodbye", negative=True)
         target = parse_voice_target(text)
         handover = requests_handover(text)
         if target is None:

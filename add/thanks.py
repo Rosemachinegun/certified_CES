@@ -37,9 +37,10 @@ LEFT_THANKS_XYZ = (0.470, 0.279, 0.851)
 HOME_POSITION_TOLERANCE_M = 0.06
 HOME_ORIENTATION_TOLERANCE_DEG = 12.0
 
-# Slightly below the normal 0.08 m/s grasp trajectory.  Intermediate targets
+# Faster thank-you motion while keeping a conservative Cartesian speed cap.
+# Intermediate targets
 # flow into one another without repeating a long deceleration/acceleration.
-THANKS_LINEAR_SPEED_MPS = 0.075
+THANKS_LINEAR_SPEED_MPS = 0.10
 THANKS_MIN_STEPS_PER_SEGMENT = 12
 
 
