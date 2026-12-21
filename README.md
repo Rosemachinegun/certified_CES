@@ -1,6 +1,7 @@
 # marvinGrasp 代码架构
 
 marvinGrasp 是一个基于 RealSense、SAM3、FlowPose、ROS2 和 request_ik 的机器人抓取系统。代码按“感知、目标排序、抓取规划、动作执行、底层通信”分层组织。
+![System Architecture](monet.png)
 
 ## 一键配置环境
 
