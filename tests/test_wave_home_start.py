@@ -1,4 +1,4 @@
-"""Exercise the wave entry gate with simulated ROS feedback, without hardware."""
+"""Verify wave entry, continuous trajectory and streaming without hardware."""
 import importlib.util
 from pathlib import Path
 import sys
@@ -103,3 +103,99 @@ def test_invalid_feedback_rejected(wave, monkeypatch, invalid):
         velocities.pop()
     with pytest.raises(RuntimeError, match='non-finite|expected 14'):
         run_gate(wave, monkeypatch, [(positions, velocities)])
+
+
+@pytest.mark.parametrize('repetitions', [1, 2, 5])
+@pytest.mark.parametrize('limits', [(1.0, 3.0), (0.4, 0.8), (2.0, 5.0)])
+def test_continuous_wave_stays_in_joint_ranges_and_motion_limits(
+    wave, repetitions, limits,
+):
+    import numpy as np
+
+    velocity, acceleration = limits
+    home = list(wave.P0_HOME)
+    home[5] += 0.308
+    curve = wave.plan_wave(home, repetitions, velocity, acceleration)
+    points = np.array([home] + [pose for _ in range(repetitions)
+                               for pose in (wave.P2_SIDE_A, wave.P3_SIDE_B)] + [home])
+    np.testing.assert_allclose(curve(curve.x), points, atol=1e-12)
+    for i, (start, end) in enumerate(zip(curve.x, curve.x[1:])):
+        values = curve(np.linspace(start, end, 1001))
+        assert np.all(values >= np.minimum(points[i], points[i + 1]) - 1e-12)
+        assert np.all(values <= np.maximum(points[i], points[i + 1]) + 1e-12)
+        assert end - start >= wave.WAVE_MIN_DURATION_SEC
+    times = np.linspace(0.0, curve.x[-1], 20001)
+    assert np.max(np.abs(curve(times, nu=1))) <= velocity * (1.0 + 1e-10)
+    assert np.max(np.abs(curve(times, nu=2))) <= acceleration * (1.0 + 1e-10)
+    for order in (1, 2):
+        np.testing.assert_allclose(curve([0, curve.x[-1]], nu=order), 0, atol=1e-12)
+        for knot in curve.x[1:-1]:
+            np.testing.assert_allclose(
+                curve(knot - 1e-7, nu=order), curve(knot + 1e-7, nu=order),
+                atol=2e-5,
+            )
+    # Each interior pose has motion through it or immediate acceleration
+    # into the reversal, rather than a zero-velocity/zero-acceleration dwell.
+    for knot in curve.x[1:-1]:
+        assert (np.max(np.abs(curve(knot, nu=1))) > 1e-3
+                or np.max(np.abs(curve(knot, nu=2))) > 1e-3)
+
+
+def test_continuous_wave_is_faster_than_independent_moves(wave):
+    for repetitions in (1, 2, 5):
+        points = [wave.P0_HOME] + [pose for _ in range(repetitions)
+                                  for pose in (wave.P2_SIDE_A, wave.P3_SIDE_B)] + [wave.P0_HOME]
+        # Previous implementation: independently stopped quintic segments,
+        # followed by a 10 ms endpoint hold on every segment.
+        previous_duration = 0.0
+        for i, (a, b) in enumerate(zip(points, points[1:])):
+            distance = max(abs(y - x) for x, y in zip(a, b))
+            previous_duration += max(
+                1.0 if i in (0, len(points) - 2) else 0.18,
+                1.875 * distance, (5.774 * distance / 3.0) ** 0.5,
+            ) + 0.01
+        curve = wave.plan_wave(wave.P0_HOME, repetitions, 1.0, 3.0)
+        assert curve.x[-1] < previous_duration
+
+
+@pytest.mark.parametrize('name,value', [
+    ('max_velocity', 0.0), ('max_acceleration', -1.0),
+    ('rate_hz', float('nan')), ('max_velocity', float('inf')),
+])
+def test_invalid_motion_limits_are_rejected_before_ros(wave, name, value):
+    with pytest.raises(ValueError, match=name):
+        wave.execute_wave(**{name: value})
+
+
+@pytest.mark.parametrize('interrupt', [False, True])
+def test_stream_has_fixed_cadence_exact_home_and_stop_support(wave, monkeypatch, interrupt):
+    import numpy as np
+
+    curve = wave.plan_wave(wave.P0_HOME, 1, 1.0, 3.0)
+    node = wave.WaveGreeting.__new__(wave.WaveGreeting)
+    node.rate_hz = 100.0
+    node.required_input_mode = None
+    node.stop_requested = lambda: interrupt and elapsed[0] >= 0.05
+    node.get_logger = Mock(return_value=Mock())
+    elapsed = [0.0]
+    sent = []
+
+    def publish(pose):
+        sent.append((elapsed[0], pose))
+        elapsed[0] += 0.002  # Simulate command publication work.
+
+    node.publish_pose = publish
+    monkeypatch.setattr(wave, 'time', SimpleNamespace(
+        monotonic=lambda: elapsed[0],
+        sleep=lambda duration: elapsed.__setitem__(0, elapsed[0] + duration),
+    ))
+    wave.rclpy.spin_once = lambda *args, **kwargs: None
+    if interrupt:
+        with pytest.raises(wave.WaveStopped):
+            node.follow_trajectory(curve)
+        assert sent[-1][0] < 0.05
+    else:
+        node.follow_trajectory(curve)
+        np.testing.assert_allclose(sent[-1][1], wave.P0_HOME, atol=1e-12)
+        assert sent[-1][0] <= curve.x[-1] + 0.01
+    np.testing.assert_allclose(np.diff([t for t, _ in sent]), 0.01, atol=1e-12)

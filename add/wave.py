@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Low-speed right-arm greeting gesture for the Apex robot.
+"""Continuous right-arm greeting gesture for the Apex robot.
 
 The script is deliberately dry-run by default. Pass --execute to command the
 real robot. It claims joint_cmd_mux input 4 (replay), streams timestamped
@@ -12,6 +12,9 @@ import sys
 import time
 from collections.abc import Callable, Iterable
 from typing import List, Optional
+
+import numpy as np
+from scipy.interpolate import BPoly, PPoly
 
 import rclpy
 from rclpy.node import Node
@@ -35,10 +38,7 @@ JointcmdArm, Jointfeedback, Int = load_marvin_interfaces()
 # the settled startup HOME on 2026-10-23. arm_positions is [left 7, right 7].
 P0_HOME = [-2.9408797896, -1.2749169992, 1.6755090245, -2.3479754424,
            0.2397389098, -0.2999804958, -0.1416123093]
-# The two manually captured side poses were on the same side. The opposite
-# side is intentionally smaller after the first robot test.
-LEFT_WAVE_SCALE = 0.70
-RIGHT_WAVE_SCALE = 0.45
+# Manually captured wave poses, radians.
 P2_SIDE_A = [-1.8120288671, -1.1262941413, 1.4821815324, -2.0091112833,
              0.0065920078, -0.7538584864, 0.0090950796]
 P3_SIDE_B = [-2.0868593419, -1.3476707585, 1.7603842748, -1.9003629245,
@@ -69,7 +69,6 @@ DEFAULT_MAX_VELOCITY_RAD_S = 1.00
 DEFAULT_MAX_ACCELERATION_RAD_S2 = 3.00
 WAVE_MIN_DURATION_SEC = 0.18
 HOME_TRANSITION_MIN_DURATION_SEC = 1.00
-MOVE_ENDPOINT_HOLD_SEC = 0.01
 
 
 class WaveStopped(RuntimeError):
@@ -82,20 +81,76 @@ class WaveRecoveryRequired(WaveStopped):
     manual_recovery_required = True
 
 
-def minimum_jerk(u: float) -> float:
-    """Quintic blend with zero velocity and acceleration at both ends."""
-    u = max(0.0, min(1.0, u))
-    return 10.0 * u**3 - 15.0 * u**4 + 6.0 * u**5
+def plan_wave(current: List[float], repetitions: int,
+              max_velocity: float, max_acceleration: float) -> BPoly:
+    """Build a bounded C2 trajectory through the captured poses.
 
-
-def safe_duration(start: Iterable[float], target: Iterable[float],
-                  max_velocity: float, max_acceleration: float,
-                  minimum: float) -> float:
-    """Duration that bounds a minimum-jerk profile's velocity/acceleration."""
-    max_delta = max(abs(b - a) for a, b in zip(start, target))
-    velocity_time = 1.875 * max_delta / max(max_velocity, 1e-6)
-    acceleration_time = math.sqrt(5.774 * max_delta / max(max_acceleration, 1e-6))
-    return max(minimum, velocity_time, acceleration_time)
+    Same-direction joints pass through waypoints with nonzero velocity.
+    Reversing joints have nonzero acceleration there, avoiding the flat
+    stop imposed by independent minimum-jerk moves. Bezier control points
+    stay within each segment's joint range, so interpolation cannot overshoot.
+    """
+    points = np.asarray(
+        [current] + [pose for _ in range(repetitions)
+                     for pose in (P2_SIDE_A, P3_SIDE_B)] + [current],
+        dtype=float,
+    )
+    delta = np.diff(points, axis=0)
+    distance = np.max(np.abs(delta), axis=1)
+    minimum = np.full(len(delta), WAVE_MIN_DURATION_SEC)
+    minimum[[0, -1]] = HOME_TRANSITION_MIN_DURATION_SEC
+    durations = np.maximum.reduce([
+        minimum, distance / max_velocity,
+        np.sqrt(2.0 * distance / max_acceleration),
+    ])
+    for _ in range(8):
+        slopes = delta / durations[:, None]
+        velocities = np.zeros_like(points)
+        accelerations = np.zeros_like(points)
+        for i in range(1, len(points) - 1):
+            before, after = slopes[i - 1], slopes[i]
+            forward = before * after > 0.0
+            # Harmonic mean is at most twice the smaller adjacent slope.
+            velocities[i, forward] = (
+                2.0 * before[forward] * after[forward]
+                / (before[forward] + after[forward])
+            )
+            reverse = before * after < 0.0
+            accelerations[i, reverse] = (
+                4.0 * np.sign(after[reverse]) * np.minimum(
+                    np.abs(delta[i - 1, reverse]) / durations[i - 1] ** 2,
+                    np.abs(delta[i, reverse]) / durations[i] ** 2,
+                )
+            )
+        knots = np.concatenate(([0.0], np.cumsum(durations)))
+        curve = BPoly.from_derivatives(
+            knots, [[p, v, a] for p, v, a in
+                    zip(points, velocities, accelerations)],
+        )
+        # Find true derivative extrema, including interior extrema. Stretch
+        # individual segments first so a short reversal cannot slow all of
+        # the HOME transition. Rebuild derivatives after changing durations.
+        scales = np.ones(len(durations))
+        for joint in range(points.shape[1]):
+            polynomial = PPoly.from_bernstein_basis(
+                BPoly(curve.c[:, :, joint], knots)
+            )
+            for order, limit in ((1, max_velocity), (2, max_acceleration)):
+                derivative = polynomial.derivative(order)
+                roots = derivative.derivative().roots(extrapolate=False)
+                roots = roots[np.isfinite(roots)]
+                for i, (start, end) in enumerate(zip(knots, knots[1:])):
+                    times = np.concatenate(([start, end], roots[
+                        (roots > start) & (roots < end)
+                    ]))
+                    peak = float(np.max(np.abs(derivative(times))))
+                    scales[i] = max(scales[i], (peak / limit) ** (1.0 / order))
+        if np.max(scales) <= 1.0 + 1e-6:
+            break
+        durations *= scales
+    # The final uniform stretch guarantees both limits even if local timing
+    # refinement reaches its iteration cap. It preserves the geometric path.
+    return BPoly(curve.c, knots * float(np.max(scales)))
 
 
 class WaveGreeting(Node):
@@ -375,22 +430,24 @@ class WaveGreeting(Node):
             rclpy.spin_once(self, timeout_sec=0.0)
             time.sleep(period)
 
-    def move(self, start: List[float], target: List[float], duration: float) -> None:
-        self.get_logger().info(f'Move duration: {duration:.2f} s')
+    def follow_trajectory(self, curve: BPoly) -> None:
+        duration = float(curve.x[-1])
+        self.get_logger().info(f'Continuous wave duration: {duration:.2f} s')
         begin = time.monotonic()
         period = 1.0 / self.rate_hz
+        next_tick = begin
         while rclpy.ok():
             self.raise_if_stopped()
-            elapsed = time.monotonic() - begin
-            u = min(elapsed / duration, 1.0)
-            blend = minimum_jerk(u)
-            pose = [a + (b - a) * blend for a, b in zip(start, target)]
-            self.publish_pose(pose)
+            elapsed = min(time.monotonic() - begin, duration)
+            self.publish_pose(curve(elapsed).tolist())
             rclpy.spin_once(self, timeout_sec=0.0)
-            if u >= 1.0:
+            if elapsed >= duration:
                 break
-            time.sleep(period)
-        self.hold(target, MOVE_ENDPOINT_HOLD_SEC)
+            # Account for publish/spin work rather than adding it to every
+            # command period. Skip missed ticks instead of sending a burst.
+            now = time.monotonic()
+            next_tick = max(next_tick + period, now)
+            time.sleep(max(0.0, next_tick - now))
 
 
 def execute_wave(
@@ -409,8 +466,11 @@ def execute_wave(
     """
     if repetitions < 1:
         raise ValueError("repetitions must be >= 1")
-    if rate_hz <= 0.0:
-        raise ValueError("rate_hz must be > 0")
+    for name, value in (("rate_hz", rate_hz),
+                        ("max_velocity", max_velocity),
+                        ("max_acceleration", max_acceleration)):
+        if not math.isfinite(value) or value <= 0.0:
+            raise ValueError(f"{name} must be finite and > 0")
     if not rclpy.ok():
         raise RuntimeError("ROS2 is not initialized")
 
@@ -431,6 +491,7 @@ def execute_wave(
                 f"{REQUEST_IK_INPUT}, got {previous_mode}"
             )
         left_hold, current = node.wait_for_safe_home_start()
+        curve = plan_wave(current, repetitions, max_velocity, max_acceleration)
         node.left_hold_pose = left_hold
         node.get_logger().info(f'Current mux input: {previous_mode}')
 
@@ -447,29 +508,11 @@ def execute_wave(
         safe_to_restore = True
         node.hold(current, REPLAY_PRIME_SEC)
 
-        def go(
-            start: List[float],
-            target: List[float],
-            minimum: float = WAVE_MIN_DURATION_SEC,
-        ) -> None:
-            duration = safe_duration(
-                start, target, max_velocity, max_acceleration, minimum
-            )
-            node.move(start, target, duration)
-
-        def wave_batch() -> None:
-            for repetition in range(repetitions):
-                go(P2_SIDE_A, P3_SIDE_B)
-                if repetition + 1 < repetitions:
-                    go(P3_SIDE_B, P2_SIDE_A)
-
         safe_to_restore = False
-        go(current, P2_SIDE_A, HOME_TRANSITION_MIN_DURATION_SEC)
-        wave_batch()
+        node.follow_trajectory(curve)
 
         # Return to the exact measured starting configuration, not the nominal
         # capture, then verify the hardware is settled before handing mux back.
-        go(P3_SIDE_B, current, HOME_TRANSITION_MIN_DURATION_SEC)
         node.hold_until_measured_target(
             current,
             tolerance=FINAL_HOME_TOLERANCE_RAD,
@@ -538,10 +581,8 @@ def main() -> int:
         print('repetitions must be >= 1', file=sys.stderr)
         return 2
 
-    print('Planned gesture: measured HOME -> P1 -> '
-          f'wave x{args.repetitions} -> measured HOME')
-    print('Wave endpoints around P1: '
-          f'left scale={LEFT_WAVE_SCALE:.2f}, right scale={RIGHT_WAVE_SCALE:.2f}')
+    print('Planned gesture: measured HOME -> '
+          f'(P2 -> P3) x{args.repetitions} -> measured HOME, continuous')
     print(f'Limits: velocity={args.max_velocity} rad/s, '
           f'acceleration={args.max_acceleration} rad/s^2')
     if not args.execute:
