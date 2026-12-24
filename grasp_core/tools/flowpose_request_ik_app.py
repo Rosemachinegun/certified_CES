@@ -923,7 +923,7 @@ class GraspDemoApp:
             if callable(goodbye_prompt):
                 handover_kwargs["goodbye_prompt"] = goodbye_prompt
             release_prompt = getattr(voice_output, "play_reply_thanks", None)
-            if self.handover_tactile and callable(release_prompt):
+            if callable(release_prompt):
                 handover_kwargs["release_prompt"] = release_prompt
             self.place_future = self.action_executor.submit(
                 self.robot_actions.publish_handover,
@@ -1850,11 +1850,11 @@ class GraspDemoApp:
         if self.state.paused:
             return
         if bool(getattr(parsed, "negative", False)):
-            # A spoken cancellation has the same goodbye and safe-home path
-            # as the B key, and takes precedence over any object in the phrase.
+            # Spoken refusal uses its own prompts with the B key's safe-home
+            # path, and takes precedence over any object in the phrase.
             if not (self.voice_input.task_active or int(getattr(self, "voice_recognition_attempt", 0)) > 0):
                 self.voice_input.activate("voice-cancel")
-            self.request_goodbye_and_home()
+            self.request_goodbye_and_home(declined=True)
             return
         if requests_recommendation(parsed.text):
             self.voice_input.finish_task()
@@ -1897,7 +1897,7 @@ class GraspDemoApp:
         self.voice_recognition_attempt = 0
         self.voice_input.finish_task()
 
-    def request_goodbye_and_home(self) -> bool:
+    def request_goodbye_and_home(self, *, declined: bool = False) -> bool:
         """End the completed voice round, say goodbye, and queue a safe HOME."""
         voice_input = getattr(self, "voice_input", None)
         if voice_input is None:
@@ -1916,7 +1916,9 @@ class GraspDemoApp:
             play_b_goodbye = getattr(
                 voice_output, "play_b_goodbye", voice_output.play_goodbye
             )
-            self.state.status = play_b_goodbye()
+            self.state.status = (
+                play_b_goodbye(declined=True) if declined else play_b_goodbye()
+            )
         else:
             self.state.status = "Goodbye prompt unavailable"
         voice_input.cancel()
@@ -2111,9 +2113,6 @@ class GraspDemoApp:
             elif self.handover_release_requested.is_set():
                 self.state.status = "Handover release already confirmed by B"
             elif self.handover_ready.is_set():
-                voice_output = getattr(self, "voice_output", None)
-                if voice_output is not None:
-                    voice_output.play_reply_thanks()
                 self.handover_release_requested.set()
                 self.state.status = "Handover release confirmed by B"
             else:
@@ -2211,6 +2210,9 @@ class GraspDemoApp:
             cv2.namedWindow(RAW_FLOWPOSE_WINDOW, cv2.WINDOW_NORMAL)
             cv2.resizeWindow(RAW_FLOWPOSE_WINDOW, *RAW_FLOWPOSE_WINDOW_SIZE)
 
+        tablet_enabled = bool(getattr(self.args, "tablet_ui", WEB_ENABLED))
+        last_tablet_update = last_render = float("-inf")
+        last_status = None
         while True:
             bundle = self.camera.read_latest()
             if bundle is None:
@@ -2241,8 +2243,17 @@ class GraspDemoApp:
                 if not self.goodbye_home_pending:
                     self.advance_drop_regrasp()
                     self.advance_replan_state(bundle)
-            self.publish_tablet_state(bundle)
-            self.render(bundle)
+            # Keep input and state processing at camera rate. Only throttle
+            # expensive frame conversions, with immediate status updates.
+            now = time.monotonic()
+            changed = self.state.status != last_status
+            if tablet_enabled and (changed or now - last_tablet_update >= 0.1):
+                self.publish_tablet_state(bundle)
+                last_tablet_update = now
+            if changed or not self.robot_busy() or now - last_render >= 1 / 15:
+                self.render(bundle)
+                last_render = now
+            last_status = self.state.status
 
             if not self.handle_key(cv2.waitKey(1), bundle):
                 return 0

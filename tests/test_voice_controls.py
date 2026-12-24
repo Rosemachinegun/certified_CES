@@ -356,6 +356,7 @@ def test_voice_handover_uses_dedicated_action_and_clears_grasp_state() -> None:
         new_round_requested=app.handover_new_round_requested,
         timeout_prompt=app.voice_output.play_no_handover_then_goodbye,
         goodbye_prompt=app.voice_output.play_goodbye,
+        release_prompt=app.voice_output.play_reply_thanks,
     )
     future.set_result(SimpleNamespace(
         ok=True, status="left handover pose reached", grasp_hand="left",
@@ -416,12 +417,12 @@ def test_b_confirms_release_only_after_handover_is_ready() -> None:
 
     app.handover_ready.set()
     assert app.handle_key(ord("b"), None)
-    app.voice_output.play_reply_thanks.assert_called_once_with()
+    app.voice_output.play_reply_thanks.assert_not_called()
     assert app.handover_release_requested.is_set() is True
     assert app.state.status == "Handover release confirmed by B"
 
     assert app.handle_key(ord("b"), None)
-    app.voice_output.play_reply_thanks.assert_called_once_with()
+    app.voice_output.play_reply_thanks.assert_not_called()
     assert app.state.status == "Handover release already confirmed by B"
 
 

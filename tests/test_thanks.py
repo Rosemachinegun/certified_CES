@@ -22,6 +22,24 @@ def test_thanks_targets_are_mirrored() -> None:
     )
 
 
+def test_thanks_speech_starts_on_return_home(monkeypatch):
+    publisher = Mock()
+    publisher.stop_requested.return_value = False
+    orientation = (0.0, 0.0, 0.0, 1.0)
+    monkeypatch.setattr(thanks_module, 'ik_home_wrist_orientation_quat',
+                        Mock(return_value=orientation))
+    events = []
+    monkeypatch.setattr(thanks_module, 'publish_path', Mock(
+        side_effect=lambda *args, **kwargs: events.append('segment') or 12,
+    ))
+    execute_thanks(
+        publisher, 'right', SimpleNamespace(target_trajectory_speed_mps=0.08),
+        start_pose=(np.asarray(thanks_module.HOME_CONFIG.position('left')), orientation),
+        on_return_home=lambda: events.append('speech'),
+    )
+    assert events == ['segment', 'segment', 'speech', 'segment']
+
+
 def test_thanks_uses_only_opposite_hand_and_returns_home(monkeypatch) -> None:
     assert gesture_hand_for_grasp_hand("right") == "left"
     publisher = Mock()

@@ -35,25 +35,25 @@ def make_dashboard(
     place_enabled: bool = True,
 ) -> np.ndarray:
     panel_h, panel_w = live_bgr.shape[:2]
-    live_panel = fit_panel(live_bgr, panel_w, panel_h)
-    sam_panel = (
-        fit_panel(sam_bgr, panel_w, panel_h)
-        if sam_bgr is not None
-        else empty_panel(panel_w, panel_h, "SAM3", "Press V or Z to capture and segment")
-    )
-    flowpose_panel = (
-        fit_panel(flowpose_bgr, panel_w, panel_h)
-        if flowpose_bgr is not None
-        else empty_panel(panel_w, panel_h, "FlowPose", "Press B after SAM3 finishes")
-    )
+    # Write directly into the final frame. Annotate only its views, never
+    # the camera or inference buffers shared with the other workers.
+    dashboard = np.empty((panel_h + 42, 3 * panel_w, 3), dtype=np.uint8)
+    for index, (image, title, key, hint) in enumerate((
+        (live_bgr, "RealSense Live", "live", ""),
+        (sam_bgr, "SAM3 Instances", "sam3", "Press V or Z to capture and segment"),
+        (flowpose_bgr, "FlowPose 6D Pose", "flowpose", "Press B after SAM3 finishes"),
+    )):
+        panel = dashboard[:panel_h, index * panel_w:(index + 1) * panel_w]
+        if image is None:
+            panel[:] = _empty_panel_cached(panel_w, panel_h, title.split()[0], hint)
+        elif image.shape[:2] == (panel_h, panel_w):
+            panel[:] = image
+        else:
+            cv2.resize(image, (panel_w, panel_h), dst=panel, interpolation=cv2.INTER_AREA)
+        annotate_panel(panel, title, PANEL_COLORS[key])
 
-    annotate_panel(live_panel, "RealSense Live", PANEL_COLORS["live"])
-    annotate_panel(sam_panel, "SAM3 Instances", PANEL_COLORS["sam3"])
-    annotate_panel(flowpose_panel, "FlowPose 6D Pose", PANEL_COLORS["flowpose"])
-
-    body = np.hstack([live_panel, sam_panel, flowpose_panel])
-    footer_h = 42
-    footer = np.full((footer_h, body.shape[1], 3), 26, dtype=np.uint8)
+    footer = dashboard[panel_h:]
+    footer.fill(26)
     place_text = "auto place on" if place_enabled else "auto place off"
     text = (
         f"V:auto grasp | A:voice | Z:SAM3+FlowPose | B:voice goodbye / FlowPose | X:target | "
@@ -72,7 +72,7 @@ def make_dashboard(
         1,
         cv2.LINE_AA,
     )
-    return np.vstack([body, footer])
+    return dashboard
 
 
 def fit_panel(image: np.ndarray, width: int, height: int) -> np.ndarray:

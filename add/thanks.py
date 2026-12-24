@@ -9,6 +9,7 @@ The right-arm gesture is the Y-axis mirror of the captured left-arm gesture.
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 from copy import copy
 
 import numpy as np
@@ -70,6 +71,7 @@ def execute_thanks(
     args: argparse.Namespace,
     *,
     start_pose: PoseWaypoint | None = None,
+    on_return_home: Callable[[], object] | None = None,
 ) -> str:
     """Run HOME -> chest -> thanks -> HOME using only the non-grasping arm."""
     grasp_hand = normalize_hand(grasp_hand)
@@ -123,6 +125,8 @@ def execute_thanks(
     segment_start_orientation = start_orientation
     count = 0
     for index, target in enumerate(targets):
+        if index == len(targets) - 1 and on_return_home is not None:
+            on_return_home()
         segment_count = publish_path(
             publisher,
             gesture_hand,

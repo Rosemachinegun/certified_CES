@@ -1,14 +1,14 @@
 {
   "192.168.10.11:55551": {
-    "clamp_pos": -47199,
+    "clamp_pos": -46985,
     "max_itinerary": 90000,
-    "open_pos": -137199,
+    "open_pos": -136985,
     "speed_coe": 3600
   },
   "192.168.14.10:55551": {
-    "clamp_pos": 24168,
+    "clamp_pos": 24223,
     "max_itinerary": 90000,
-    "open_pos": -65832,
+    "open_pos": -65777,
     "speed_coe": 3600
   }
 }

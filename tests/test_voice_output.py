@@ -3,6 +3,7 @@ import time
 from concurrent.futures import Future
 from types import SimpleNamespace
 from unittest.mock import Mock
+from threading import Event, Thread
 
 from add.voice_output import (
     GRASP_FAILED_SEQUENCE,
@@ -24,6 +25,76 @@ from add.voice import VoiceGraspInput
 class _FirstChoice:
     def choice(self, items):
         return items[0]
+
+
+def test_refusal_plays_exact_two_files_without_thanks(tmp_path):
+    files = (
+        tmp_path / '05_2_no_handover/02_none_for_you_then.mp3',
+        tmp_path / '06_1_goodbye/02_hope_to_see_you_again.mp3',
+    )
+    for path in files:
+        path.parent.mkdir(exist_ok=True)
+        path.touch()
+        (path.parent / '01_other.mp3').touch()
+    output = VoiceOutput(tmp_path, player='/bin/true')
+    try:
+        output._queue_files = Mock(return_value=('queued', None))
+        assert output.play_b_goodbye(declined=True) == 'queued'
+        output._queue_files.assert_called_once_with(files, PROMPT_ONLY)
+    finally:
+        output.close()
+
+
+def test_spoken_refusal_routes_to_refusal_goodbye():
+    app = GraspDemoApp.__new__(GraspDemoApp)
+    app.state = RuntimeState(paused=False)
+    app.voice_input = Mock(task_active=True)
+    app.voice_input.poll.return_value = SimpleNamespace(
+        negative=True, text="i don't want toy", status='declined',
+    )
+    app.request_goodbye_and_home = Mock()
+    app.collect_voice_result()
+    app.request_goodbye_and_home.assert_called_once_with(declined=True)
+
+
+def test_goodbye_waits_for_previous_prompt_but_not_its_own_completion(
+    tmp_path, monkeypatch,
+) -> None:
+    import add.voice_output as voice_module
+
+    for name in ('first', '06_1_goodbye'):
+        directory = tmp_path / name
+        directory.mkdir()
+        (directory / 'prompt.mp3').touch()
+    first_started, goodbye_started = Event(), Event()
+    first_finished, goodbye_finished = Event(), Event()
+    caller_returned = Event()
+
+    def launch(command):
+        is_goodbye = Path(command[-1]).parent.name == '06_1_goodbye'
+        started = goodbye_started if is_goodbye else first_started
+        finished = goodbye_finished if is_goodbye else first_finished
+        started.set()
+        return Mock(wait=lambda: finished.wait(timeout=2.0) and 0)
+
+    monkeypatch.setattr(voice_module.subprocess, 'Popen', launch)
+    output = VoiceOutput(tmp_path, player='/bin/true')
+    caller = Thread(target=lambda: (output.play_goodbye(), caller_returned.set()))
+    try:
+        output.play_sequence(('first',))
+        assert first_started.wait(timeout=1.0)
+        caller.start()
+        assert not caller_returned.wait(timeout=0.05)
+        first_finished.set()
+        assert goodbye_started.wait(timeout=1.0)
+        assert caller_returned.wait(timeout=1.0)
+        assert not goodbye_finished.is_set()
+    finally:
+        first_finished.set()
+        goodbye_finished.set()
+        if caller.ident is not None:
+            caller.join(timeout=1.0)
+        output.close()
 
 
 def test_welcome_selects_greeting_then_first_question(tmp_path: Path) -> None:

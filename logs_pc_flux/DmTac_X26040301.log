@@ -3430,3 +3430,332 @@
 2026-12-22 17:31:04,456 - INFO - [INFO] Sensor X26040301 is operating normally.
 2026-12-22 17:31:04,509 - INFO - [INFO] Sensor X26040486 is operating normally.
 2026-12-22 17:31:04,509 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 16:36:49,570 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 16:36:49,571 - INFO - [INFO] engine.init OK
+2026-12-23 16:36:49,571 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 16:36:49,571 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 16:36:49,571 - INFO - [INFO] engine.init OK
+2026-12-23 16:36:49,571 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 16:36:50,617 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 16:36:50,684 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 16:38:23,210 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 16:38:23,210 - INFO - [INFO] engine.init OK
+2026-12-23 16:38:23,210 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 16:38:23,210 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 16:38:23,210 - INFO - [INFO] engine.init OK
+2026-12-23 16:38:23,210 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 16:38:24,255 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 16:38:24,301 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 16:39:15,119 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 16:39:15,119 - INFO - [INFO] engine.init OK
+2026-12-23 16:39:15,119 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 16:39:15,119 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 16:39:15,119 - INFO - [INFO] engine.init OK
+2026-12-23 16:39:15,119 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 16:39:16,165 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 16:39:16,198 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 16:40:38,082 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 16:40:38,082 - INFO - [INFO] engine.init OK
+2026-12-23 16:40:38,082 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 16:40:38,084 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 16:40:38,084 - INFO - [INFO] engine.init OK
+2026-12-23 16:40:38,084 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 16:40:39,131 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 16:40:39,196 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 16:43:13,454 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 16:43:13,454 - INFO - [INFO] engine.init OK
+2026-12-23 16:43:13,454 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 16:43:13,456 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 16:43:13,456 - INFO - [INFO] engine.init OK
+2026-12-23 16:43:13,456 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 16:43:14,505 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 16:43:14,572 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 16:44:51,811 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 16:44:51,811 - INFO - [INFO] engine.init OK
+2026-12-23 16:44:51,811 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 16:44:51,811 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 16:44:51,811 - INFO - [INFO] engine.init OK
+2026-12-23 16:44:51,811 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 16:44:52,872 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 16:44:52,919 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 16:46:18,656 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 16:46:18,656 - INFO - [INFO] engine.init OK
+2026-12-23 16:46:18,656 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 16:46:18,657 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 16:46:18,657 - INFO - [INFO] engine.init OK
+2026-12-23 16:46:18,657 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 16:46:19,712 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 16:46:19,755 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 16:50:14,537 - INFO - serial =X26040486
+2026-12-23 16:50:14,540 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 16:50:14,540 - INFO - [INFO] engine.init OK
+2026-12-23 16:50:14,540 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 16:50:14,542 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 16:50:14,542 - INFO - [INFO] engine.init OK
+2026-12-23 16:50:14,542 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 16:50:15,593 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 16:50:15,627 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 16:56:18,619 - INFO - serial =X26040486
+2026-12-23 16:56:18,623 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 16:56:18,623 - INFO - [INFO] engine.init OK
+2026-12-23 16:56:18,623 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 16:56:18,624 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 16:56:18,624 - INFO - [INFO] engine.init OK
+2026-12-23 16:56:18,624 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 16:56:19,663 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 16:56:19,749 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 16:58:44,749 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 16:58:44,749 - INFO - [INFO] engine.init OK
+2026-12-23 16:58:44,749 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 16:58:44,752 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 16:58:44,752 - INFO - [INFO] engine.init OK
+2026-12-23 16:58:44,752 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 16:58:45,803 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 16:58:45,877 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 16:59:34,921 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 16:59:34,921 - INFO - [INFO] engine.init OK
+2026-12-23 16:59:34,921 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 16:59:34,922 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 16:59:34,922 - INFO - [INFO] engine.init OK
+2026-12-23 16:59:34,922 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 16:59:35,970 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 16:59:36,046 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:00:03,435 - INFO - serial =X26040486
+2026-12-23 17:00:03,436 - INFO - serial =X26040301
+2026-12-23 17:00:03,439 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 17:00:03,439 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 17:00:03,439 - INFO - [INFO] engine.init OK
+2026-12-23 17:00:03,439 - INFO - [INFO] engine.init OK
+2026-12-23 17:00:03,439 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 17:00:03,439 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 17:00:03,441 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:00:03,441 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:00:03,441 - INFO - [INFO] engine.init OK
+2026-12-23 17:00:03,441 - INFO - [INFO] engine.init OK
+2026-12-23 17:00:03,441 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:00:03,441 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:00:04,503 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:00:04,503 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:00:04,557 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:00:04,557 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:01:22,697 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:01:22,697 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 17:01:22,698 - INFO - [INFO] engine.init OK
+2026-12-23 17:01:22,698 - INFO - [INFO] engine.init OK
+2026-12-23 17:01:22,698 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:01:22,698 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 17:01:23,738 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:01:23,773 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:03:24,379 - INFO - serial =X26040486
+2026-12-23 17:03:24,382 - INFO - serial =X26040301
+2026-12-23 17:03:24,385 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 17:03:24,385 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 17:03:24,385 - INFO - [INFO] engine.init OK
+2026-12-23 17:03:24,385 - INFO - [INFO] engine.init OK
+2026-12-23 17:03:24,385 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 17:03:24,385 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 17:03:24,387 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:03:24,387 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:03:24,387 - INFO - [INFO] engine.init OK
+2026-12-23 17:03:24,387 - INFO - [INFO] engine.init OK
+2026-12-23 17:03:24,387 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:03:24,387 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:03:25,436 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:03:25,436 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:03:25,521 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:03:25,521 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:07:53,380 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:07:53,380 - INFO - [INFO] engine.init OK
+2026-12-23 17:07:53,380 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:07:53,381 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 17:07:53,382 - INFO - [INFO] engine.init OK
+2026-12-23 17:07:53,382 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 17:07:54,421 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:07:54,506 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:08:20,525 - INFO - serial =X26040486
+2026-12-23 17:08:20,525 - INFO - serial =X26040301
+2026-12-23 17:08:20,530 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:08:20,530 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 17:08:20,530 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:08:20,530 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 17:08:20,531 - INFO - [INFO] engine.init OK
+2026-12-23 17:08:20,531 - INFO - [INFO] engine.init OK
+2026-12-23 17:08:20,531 - INFO - [INFO] engine.init OK
+2026-12-23 17:08:20,531 - INFO - [INFO] engine.init OK
+2026-12-23 17:08:20,531 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:08:20,531 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 17:08:20,531 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:08:20,531 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 17:08:21,590 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:08:21,590 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:08:21,644 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:08:21,644 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:09:17,458 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 17:09:17,458 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:09:17,458 - INFO - [INFO] engine.init OK
+2026-12-23 17:09:17,458 - INFO - [INFO] engine.init OK
+2026-12-23 17:09:17,458 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 17:09:17,458 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:09:18,508 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:09:18,561 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:10:15,110 - INFO - serial =X26040301
+2026-12-23 17:10:15,111 - INFO - serial =X26040486
+2026-12-23 17:10:15,111 - INFO - serial =X26040486
+2026-12-23 17:10:15,115 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:10:15,115 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:10:15,115 - INFO - [INFO] engine.init OK
+2026-12-23 17:10:15,115 - INFO - [INFO] engine.init OK
+2026-12-23 17:10:15,115 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:10:15,115 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:10:15,115 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 17:10:15,115 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 17:10:15,115 - INFO - [INFO] engine.init OK
+2026-12-23 17:10:15,115 - INFO - [INFO] engine.init OK
+2026-12-23 17:10:15,115 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 17:10:15,115 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 17:10:16,174 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:10:16,174 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:10:16,252 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:10:16,252 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:10:41,960 - INFO - serial =X26040301
+2026-12-23 17:10:41,960 - INFO - serial =X26040301
+2026-12-23 17:10:41,960 - INFO - serial =X26040486
+2026-12-23 17:10:41,960 - INFO - serial =X26040486
+2026-12-23 17:10:41,965 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 17:10:41,965 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 17:10:41,965 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:10:41,965 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:10:41,965 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 17:10:41,965 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:10:41,965 - INFO - [INFO] engine.init OK
+2026-12-23 17:10:41,965 - INFO - [INFO] engine.init OK
+2026-12-23 17:10:41,965 - INFO - [INFO] engine.init OK
+2026-12-23 17:10:41,965 - INFO - [INFO] engine.init OK
+2026-12-23 17:10:41,965 - INFO - [INFO] engine.init OK
+2026-12-23 17:10:41,965 - INFO - [INFO] engine.init OK
+2026-12-23 17:10:41,965 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 17:10:41,965 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 17:10:41,966 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:10:41,965 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 17:10:41,966 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:10:41,966 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:10:43,027 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:10:43,027 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:10:43,027 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:10:43,102 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:10:43,102 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:10:43,102 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:15:34,344 - INFO - serial =X26040301
+2026-12-23 17:15:34,344 - INFO - serial =X26040301
+2026-12-23 17:15:34,344 - INFO - serial =X26040301
+2026-12-23 17:15:34,344 - INFO - serial =X26040486
+2026-12-23 17:15:34,344 - INFO - serial =X26040486
+2026-12-23 17:15:34,344 - INFO - serial =X26040486
+2026-12-23 17:15:34,344 - INFO - serial =X26040486
+2026-12-23 17:15:34,349 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:15:34,349 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:15:34,349 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:15:34,349 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 17:15:34,349 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:15:34,349 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 17:15:34,349 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 17:15:34,349 - INFO - [INFO] engine.init OK
+2026-12-23 17:15:34,349 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 17:15:34,349 - INFO - [INFO] engine.init OK
+2026-12-23 17:15:34,349 - INFO - [INFO] engine.init OK
+2026-12-23 17:15:34,349 - INFO - [INFO] engine.init OK
+2026-12-23 17:15:34,349 - INFO - [INFO] engine.init OK
+2026-12-23 17:15:34,349 - INFO - [INFO] engine.init OK
+2026-12-23 17:15:34,349 - INFO - [INFO] engine.init OK
+2026-12-23 17:15:34,349 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:15:34,349 - INFO - [INFO] engine.init OK
+2026-12-23 17:15:34,349 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:15:34,349 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:15:34,349 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 17:15:34,349 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:15:34,349 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 17:15:34,349 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 17:15:34,349 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 17:15:35,397 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:15:35,397 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:15:35,397 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:15:35,397 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:15:35,443 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:15:35,443 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:15:35,443 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:15:35,443 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:22:25,053 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:22:25,053 - INFO - [INFO] engine.init OK
+2026-12-23 17:22:25,053 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:22:26,219 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:22:26,226 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:23:29,698 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:23:29,698 - INFO - [INFO] engine.init OK
+2026-12-23 17:23:29,698 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:23:29,698 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 17:23:29,698 - INFO - [INFO] engine.init OK
+2026-12-23 17:23:29,698 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 17:23:30,742 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:23:30,828 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:24:24,724 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:24:24,724 - INFO - [INFO] engine.init OK
+2026-12-23 17:24:24,724 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:24:25,916 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:24:25,922 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:28:28,623 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 17:28:28,623 - INFO - [INFO] engine.init OK
+2026-12-23 17:28:28,623 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 17:28:28,627 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:28:28,627 - INFO - [INFO] engine.init OK
+2026-12-23 17:28:28,628 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:28:29,679 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:28:29,733 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:29:28,827 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 17:29:28,827 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:29:28,827 - INFO - [INFO] engine.init OK
+2026-12-23 17:29:28,827 - INFO - [INFO] engine.init OK
+2026-12-23 17:29:28,827 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 17:29:28,827 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:29:29,874 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:29:29,950 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 17:32:52,511 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 17:32:52,512 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 17:32:52,512 - INFO - [INFO] engine.init OK
+2026-12-23 17:32:52,512 - INFO - [INFO] engine.init OK
+2026-12-23 17:32:52,512 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 17:32:52,512 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 17:32:53,569 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 17:32:53,624 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 18:41:19,873 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 18:41:19,873 - INFO - [INFO] engine.init OK
+2026-12-23 18:41:19,873 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 18:41:19,874 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 18:41:19,875 - INFO - [INFO] engine.init OK
+2026-12-23 18:41:19,875 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 18:41:20,930 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 18:41:20,984 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-23 18:45:30,123 - INFO - serial =X26040486
+2026-12-23 18:45:30,128 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-23 18:45:30,128 - INFO - [INFO] engine.init OK
+2026-12-23 18:45:30,128 - INFO - [INFO] Get vaild serial X26040301
+2026-12-23 18:45:30,130 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-23 18:45:30,130 - INFO - [INFO] engine.init OK
+2026-12-23 18:45:30,130 - INFO - [INFO] Get vaild serial X26040486
+2026-12-23 18:45:31,171 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-23 18:45:31,216 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-24 15:50:43,224 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-24 15:50:43,225 - INFO - [INFO] engine.init OK
+2026-12-24 15:50:43,225 - INFO - [INFO] Get vaild serial X26040301
+2026-12-24 15:50:43,225 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-24 15:50:43,225 - INFO - [INFO] engine.init OK
+2026-12-24 15:50:43,225 - INFO - [INFO] Get vaild serial X26040486
+2026-12-24 15:50:44,272 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-24 15:50:44,295 - INFO - [INFO] Sensor X26040486 is operating normally.
+2026-12-24 16:17:52,541 - INFO - [INFO] Sensor [X26040486] init OK
+2026-12-24 16:17:52,541 - INFO - [INFO] Sensor [X26040301] init OK
+2026-12-24 16:17:52,541 - INFO - [INFO] engine.init OK
+2026-12-24 16:17:52,541 - INFO - [INFO] engine.init OK
+2026-12-24 16:17:52,542 - INFO - [INFO] Get vaild serial X26040486
+2026-12-24 16:17:52,542 - INFO - [INFO] Get vaild serial X26040301
+2026-12-24 16:17:53,585 - INFO - [INFO] Sensor X26040301 is operating normally.
+2026-12-24 16:17:53,651 - INFO - [INFO] Sensor X26040486 is operating normally.

@@ -4,8 +4,10 @@ from types import SimpleNamespace
 from unittest.mock import ANY, Mock
 
 import numpy as np
+import pytest
 
 import grasp_core.execution.skills.handover as handover_module
+from add.voice import BLACK_BOX_KEYWORDS
 from grasp_core.execution.config import HOME_CONFIG
 from grasp_core.execution.skills.handover import (
     HANDOVER_CONFIRM_TIMEOUT_SEC,
@@ -16,6 +18,112 @@ from grasp_core.execution.skills.handover import (
 )
 from add.new_round import NEW_ROUND_REQUESTED_STATUS
 from grasp_core.execution.result import FixedPlaceResult
+from grasp_core.planning.trajectory.planner import plan_trajectory
+
+
+@pytest.fixture(autouse=True)
+def configured_box_lift(monkeypatch):
+    # Keep regression fixtures independent of the operator's configured lift.
+    monkeypatch.setattr(handover_module, "BLACK_BOX_HANDOVER_LIFT_M", 0.05)
+
+
+@pytest.mark.parametrize("distance_m", (0.05, 0.10, 0.15))
+def test_box_lift_uses_operator_configured_distance(monkeypatch, capsys, distance_m):
+    start = np.array([0.4, 0.2, 0.7])
+    lift = start + [0.0, 0.0, distance_m]
+    orientation = (0.0, 0.0, 0.0, 1.0)
+    path = Mock(return_value=12)
+    monkeypatch.setattr(handover_module, "BLACK_BOX_HANDOVER_LIFT_M", distance_m)
+    monkeypatch.setattr(
+        handover_module, "read_current_tool_pose",
+        Mock(side_effect=[(start, orientation)]),
+    )
+    monkeypatch.setattr(handover_module, "publish_path", path)
+    monkeypatch.setattr(
+        handover_module, "publisher_stop_requested", lambda _: path.call_count >= 2,
+    )
+    execute_handover_after_grasp(
+        Mock(), "right", Namespace(), grasp_confirmed=True,
+        object_type="black box_0", release_requested=Event(), ready_event=Event(),
+    )
+    assert path.call_count == 2
+    np.testing.assert_allclose(path.call_args_list[0].args[2][0][0], lift)
+    assert f"vertical lift {distance_m:.2f} m" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "object_name", (*BLACK_BOX_KEYWORDS, "BLACK BOX", "black_box", "pencil case"),
+)
+@pytest.mark.parametrize("suffix", ("", "_0", "_12"))
+@pytest.mark.parametrize("hand", ("left", "right"))
+def test_box_handover_finishes_vertical_lift_before_handover(
+    monkeypatch, capsys, object_name, suffix, hand,
+) -> None:
+    start = np.array([0.4, 0.2, 0.7])
+    orientation = (0.0, 0.0, 0.0, 1.0)
+    lift = start + [0.0, 0.0, 0.05]
+    path = Mock(return_value=12)
+    ready = Event()
+    monkeypatch.setattr(
+        handover_module, "read_current_tool_pose",
+        Mock(side_effect=[(start, orientation)]),
+    )
+    monkeypatch.setattr(handover_module, "publish_path", path)
+    # Stop after both motion segments so this test does not enter release.
+    monkeypatch.setattr(
+        handover_module, "publisher_stop_requested", lambda _: path.call_count >= 2,
+    )
+
+    result = execute_handover_after_grasp(
+        Mock(), hand, Namespace(), grasp_confirmed=True,
+        object_type=object_name + suffix,
+        release_requested=Event(), ready_event=ready,
+    )
+
+    assert not result.ok
+    assert not ready.is_set()
+    assert path.call_count == 2
+    first, second = path.call_args_list
+    np.testing.assert_allclose(first.args[2][0][0], lift)
+    assert first.args[2][0][1] == orientation
+    assert len(first.args[2]) == 1
+    assert first.kwargs["final_hold_sec"] == 1.0
+    trajectory = plan_trajectory(
+        start, orientation, first.args[2], max_step_m=0.005, max_step_deg=5.0,
+    )
+    positions = np.asarray([pose[0] for pose in trajectory.samples])
+    np.testing.assert_allclose(positions[:, 0], start[0])
+    np.testing.assert_allclose(positions[:, 1], start[1])
+    np.testing.assert_allclose(positions[-1], lift)
+    np.testing.assert_allclose(second.kwargs["start_position_xyz"], lift)
+    np.testing.assert_allclose(second.args[2][-1][0], handover_xyz_for_hand(hand))
+    output = capsys.readouterr().out
+    assert "vertical lift 0.05 m" in output
+    assert "lifted trajectory start" in output
+
+
+def test_stop_during_box_lift_prevents_handover(monkeypatch, capsys) -> None:
+    path = Mock(return_value=12)
+    ready = Event()
+    monkeypatch.setattr(
+        handover_module, "read_current_tool_pose",
+        Mock(return_value=(np.array([0.4, 0.2, 0.7]), (0.0, 0.0, 0.0, 1.0))),
+    )
+    monkeypatch.setattr(handover_module, "publish_path", path)
+    monkeypatch.setattr(
+        handover_module, "publisher_stop_requested", lambda _: path.called,
+    )
+
+    result = execute_handover_after_grasp(
+        Mock(), "right", Namespace(), grasp_confirmed=True,
+        object_type="black box_1", release_requested=Event(), ready_event=ready,
+    )
+
+    assert not result.ok
+    assert "STOPPED" in result.status
+    path.assert_called_once()
+    assert not ready.is_set()
+    assert "lifted trajectory start" not in capsys.readouterr().out
 
 
 def test_handover_tool_targets_are_mirrored() -> None:
@@ -35,6 +143,7 @@ def test_handover_waits_for_confirmation_then_releases_and_returns_home(
     thanks_started = Event()
     thanks_finished = Event()
     home_started = Event()
+    wave_preparing = Event()
 
     def run_thanks(*args, **kwargs):
         thanks_started.set()
@@ -46,6 +155,7 @@ def test_handover_waits_for_confirmation_then_releases_and_returns_home(
 
     def run_home(*args, **kwargs):
         assert thanks_started.wait(timeout=1.0)
+        assert wave_preparing.wait(timeout=1.0)
         home_started.set()
         return "Published left home target"
 
@@ -53,8 +163,12 @@ def test_handover_waits_for_confirmation_then_releases_and_returns_home(
     goodbye = Mock(return_value="Goodbye prompt playing")
 
     def run_post_wave(*args, **kwargs):
+        wave_preparing.set()
+        kwargs["before_home_check"]()
         assert home_started.is_set()
         assert thanks_finished.is_set()
+        goodbye.assert_not_called()
+        kwargs["on_motion_start"]()
         goodbye.assert_called_once_with()
         return "Post-thanks wave completed"
 
@@ -127,7 +241,9 @@ def test_handover_waits_for_confirmation_then_releases_and_returns_home(
     assert home_kwargs["start_pose"][1] == start_pose[1]
     assert home_kwargs["final_hold_sec"] == HOME_CONFIG.hold_sec
     goodbye.assert_called_once_with()
-    post_wave.assert_called_once_with(publisher, "left")
+    post_wave.assert_called_once_with(
+        publisher, "left", on_motion_start=ANY, before_home_check=ANY,
+    )
     assert "Goodbye prompt playing" in result.status
     assert "Post-thanks wave completed" in result.status
 

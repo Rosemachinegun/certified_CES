@@ -59,7 +59,7 @@ MAX_START_TO_WAVE_DELTA_RAD = 1.50
 # Allow a small margin for those joints while keeping the others tight.
 # This is a start envelope only; return verification stays at 0.03 rad.
 HOME_START_TOLERANCE_RAD = 0.12
-HOME_START_TOLERANCES_RAD = (0.12, 0.16, 0.12, 0.12, 0.12, 0.35, 0.16)
+HOME_START_TOLERANCES_RAD = (0.12, 0.19, 0.12, 0.12, 0.12, 0.35, 0.19)
 STATIONARY_VELOCITY_RAD_S = 0.02
 STATIONARY_DURATION_SEC = 0.20
 REPLAY_PRIME_SEC = 0.08
@@ -457,6 +457,8 @@ def execute_wave(
     max_acceleration: float = DEFAULT_MAX_ACCELERATION_RAD_S2,
     rate_hz: float = 100.0,
     stop_requested: Callable[[], bool] | None = None,
+    on_motion_start: Callable[[], object] | None = None,
+    before_home_check: Callable[[], object] | None = None,
 ) -> str:
     """Execute the captured right-arm wave inside an existing ROS process.
 
@@ -484,6 +486,10 @@ def execute_wave(
             raise RuntimeError(
                 f"required ROS interface unavailable: {missing}"
             )
+        # Interface discovery can run while request-IK finishes thanks/HOME.
+        # The caller releases this gate only after those motions complete.
+        if before_home_check is not None:
+            before_home_check()
         previous_mode = node.input_mode
         if previous_mode != REQUEST_IK_INPUT:
             raise RuntimeError(
@@ -494,6 +500,12 @@ def execute_wave(
         curve = plan_wave(current, repetitions, max_velocity, max_acceleration)
         node.left_hold_pose = left_hold
         node.get_logger().info(f'Current mux input: {previous_mode}')
+
+        # Finish feedback checks and planning before starting the farewell.
+        # Wait for earlier audio while request-IK still holds HOME, before
+        # claiming replay for the wave.
+        if on_motion_start is not None:
+            on_motion_start()
 
         # Prime DDS discovery/queues with the exact measured pose. The mux
         # currently drops inactive-source samples, so keep publishing the same

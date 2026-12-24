@@ -124,7 +124,12 @@ def motion(monkeypatch):
     monkeypatch.setattr(handover, "publish_path", Mock(side_effect=lambda *a, **k: order.append("arrived") or 12))
     release = Mock(side_effect=lambda *a, **k: order.append("release") or "Sent right gripper release")
     monkeypatch.setattr(handover, "send_gripper_signal", release)
-    monkeypatch.setattr(handover, "execute_thanks", Mock(return_value="thanks"))
+    def thanks(*args, **kwargs):
+        if "on_return_home" in kwargs:
+            kwargs["on_return_home"]()
+        return "thanks"
+
+    monkeypatch.setattr(handover, "execute_thanks", Mock(side_effect=thanks))
     monkeypatch.setattr(handover, "publish_home", Mock(return_value="HOME"))
     monkeypatch.setattr(handover, "return_grasp_hand_home_slowly", Mock(return_value="HOME"))
     monkeypatch.setattr(handover, "execute_opening_wave_after_thanks", Mock(return_value="wave"))

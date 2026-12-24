@@ -1,0 +1,67 @@
+请使用四个独立的 Bash 终端。前三个终端执行 conda deactivate 后，确认 which python3 输出 /usr/bin/python3。
+先确认工作区无人、急停可用。终端 3 的服务逐条执行，确认每条返回 success: true 后再继续。
+
+本机默认关闭两个 RViz 窗口，减少 CPU 软件渲染开销。需要查看 IK 时，把终端 2 的 use_rviz 改为 true。
+终端 1：启动底层控制器，保持运行
+conda deactivate
+cd "$HOME/ws_apex"
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+export APEX_ROBOT_PLATFORM=pro
+
+ros2 launch marvin_ros_control bringup_control_matrix.launch.py \
+  arm_model:=m6_696 base_model:=new use_rviz:=false
+
+终端 2：启动 IK，保持运行，不要关终端 1
+conda deactivate
+cd "$HOME/ws_apex"
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+export APEX_ROBOT_PLATFORM=pro
+
+ros2 launch marvin_qp_controller request_ik_tester.launch.py \
+  arm_model:=m6_696 \
+  base_model:=new \
+  scene_file:=matrix/m6_696.xml \
+  use_rviz:=false \
+  use_interactive_marker:=true \
+  joint_cmd_mux_initial_input:=1
+
+终端 3：手臂静止时设置关节阻抗模式
+conda deactivate
+source /opt/ros/humble/setup.bash
+source "$HOME/ws_apex/install/setup.bash"
+
+ros2 service call /control/set_ready std_srvs/srv/Trigger "{}"
+ros2 service call /control/set_mode marvin_msgs/srv/Int "{data: 3}"
+ros2 service call /control/set_input marvin_msgs/srv/Int "{data: 1}"
+
+终端 4：grasp模型
+conda activate flowpose
+source /opt/ros/humble/setup.bash
+source "$HOME/ws_apex/install/setup.bash"
+export APEX_ROBOT_PLATFORM=pro
+cd "$HOME/marvinGrasp"
+export ALSA_CONFIG_PATH=/usr/share/alsa/alsa.conf
+export ALSA_PLUGIN_DIR=/usr/lib/x86_64-linux-gnu/alsa-lib
+python flowpose_request_ik_tester.py
+
+---
+# 按键说明
+
+- A：开始语音交互。系统会先播放开场白，再开始录音识别。
+- B：语音交互结束时按 B，会在录音完成后播放告别并让机械臂回到 HOME。
+- C：交接备用操作。机械臂到达交接位置后，按 C 表示无人接收，放置到旁边的区域。
+- D：交接时表示这次没抓稳，请求机械臂回 HOME，重新开始一轮抓取。
+
+## 操作流程
+
+1. 按 A，等待开场提示和挥手动作完成后再说出要拿的物品，或提出递交/推荐请求。
+2. 如果备用交接流程适用，按 C；如果这次没抓稳，按 D 请求回 HOME 并重新开始一轮。
+3. 语音操作结束后按 B，系统会在录音结束后播放告别并让机械臂回 HOME。
+
+如果按键没有反应，先看屏幕状态：任务运行中或暂停时，部分按键会被忽略。及时补充被送出的礼品。
+
+拯救者高性能模式命令：powerprofilesctl set performance
+
+

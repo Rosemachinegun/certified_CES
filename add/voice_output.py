@@ -6,7 +6,6 @@ recording can then start without capturing Marvin's own voice.
 """
 
 from __future__ import annotations
-import time
 import random
 import shutil
 import subprocess
@@ -19,7 +18,7 @@ from typing import Sequence
 from add.new_round import NEW_ROUND_SEQUENCE, START_NEW_ROUND
 
 
-DEFAULT_VOICE_DIR = Path("/home/kewei/marvin_voice")
+DEFAULT_VOICE_DIR = Path.home() / "marvin_voice"
 WELCOME_SEQUENCE = ("01_greeting", "02_1_first_gift_question")
 REPEAT_QUESTION_SEQUENCE = ("02_2_repeat_question",)
 TASK_FAILED_SEQUENCE = ("03_1_task_failed",)
@@ -35,6 +34,10 @@ B_GOODBYE_THANKS_FILE = Path(
 )
 NO_HANDOVER_SEQUENCE = ("05_2_no_handover",)
 GOODBYE_SEQUENCE = ("06_1_goodbye",)
+DECLINED_GIFT_FILES = (
+    Path("05_2_no_handover/02_none_for_you_then.mp3"),
+    Path("06_1_goodbye/02_hope_to_see_you_again.mp3"),
+)
 START_RECOGNITION = "start_recognition"
 START_RETRY_RECOGNITION = "start_retry_recognition"
 START_RECOMMENDED_GIFT = "start_recommended_gift"
@@ -47,6 +50,7 @@ class _PlaybackRequest:
     purpose: str
     generation: int
     done: Event = field(default_factory=Event, compare=False)
+    started: Event = field(default_factory=Event, compare=False)
 
 
 @dataclass(frozen=True)
@@ -155,11 +159,23 @@ class VoiceOutput:
         return self.play_sequence(REPLY_THANKS_SEQUENCE)
 
     def play_goodbye(self) -> str:
-        """Queue a goodbye to play concurrently with the final wave."""
-        return self.play_sequence(GOODBYE_SEQUENCE)
+        """Wait for goodbye playback to start, then overlap the final wave."""
+        status, request = self._queue_sequence(GOODBYE_SEQUENCE, PROMPT_ONLY)
+        if request is not None:
+            while not request.started.wait(timeout=0.05):
+                if request.done.is_set():
+                    break
+        return status
 
-    def play_b_goodbye(self) -> str:
-        """Queue B's thank-you message followed by the goodbye prompt."""
+    def play_b_goodbye(self, *, declined: bool = False) -> str:
+        """Queue refusal then goodbye, or B's thank-you then goodbye."""
+        if declined:
+            files = tuple(self.voice_dir / name for name in DECLINED_GIFT_FILES)
+            for path in files:
+                if not path.is_file():
+                    return f"Voice prompt unavailable: file not found: {path}"
+            status, _request = self._queue_files(files, PROMPT_ONLY)
+            return status
         thanks_path = self.voice_dir / B_GOODBYE_THANKS_FILE
         if not thanks_path.is_file():
             return f"Voice prompt unavailable: file not found: {thanks_path}"
@@ -254,11 +270,6 @@ class VoiceOutput:
             for path in request.files:
                 if not self._is_current(request.generation):
                     return
-                if path.parent.name == "05_1_reply_thanks":
-                   for _ in range(15):
-                       if not self._is_current(request.generation):
-                        return
-                       time.sleep(0.1)
                 print(f"[voice-output] playing {path}", flush=True)
                 process = subprocess.Popen(self._command(path))
                 with self._state_lock:
@@ -266,6 +277,8 @@ class VoiceOutput:
                     cancelled = request.generation != self._generation
                 if cancelled:
                     process.terminate()
+                else:
+                    request.started.set()
                 return_code = process.wait()
                 with self._state_lock:
                     self._process = None

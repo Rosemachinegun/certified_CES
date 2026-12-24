@@ -74,8 +74,17 @@ def test_confirmed_december_home_is_accepted_and_preserved(wave, monkeypatch):
 
 
 @pytest.mark.parametrize('joint,delta', [
+    (1, 0.183), (1, -0.183), (6, 0.181), (6, -0.181),
+])
+def test_measured_joint_offset_is_accepted(wave, monkeypatch, joint, delta):
+    positions, velocities = sample(wave, joint=joint, delta=delta)
+    result, _ = run_gate(wave, monkeypatch, [(positions, velocities)])
+    assert result == (positions[:7], positions[7:])
+
+
+@pytest.mark.parametrize('joint,delta', [
     (5, 0.36), (0, 0.13), (2, 0.13), (3, 0.13), (4, 0.13),
-    (1, 0.161), (1, -0.161), (6, 0.161), (6, -0.161),
+    (1, 0.191), (1, -0.191), (6, 0.191), (6, -0.191),
 ])
 def test_outside_home_still_rejected(wave, monkeypatch, joint, delta):
     with pytest.raises(RuntimeError, match=f'joint {joint + 1} error='):
@@ -165,6 +174,40 @@ def test_continuous_wave_is_faster_than_independent_moves(wave):
 def test_invalid_motion_limits_are_rejected_before_ros(wave, name, value):
     with pytest.raises(ValueError, match=name):
         wave.execute_wave(**{name: value})
+
+
+def test_goodbye_starts_after_wave_preparation_before_motion(wave, monkeypatch):
+    events = []
+    node = Mock(input_mode=wave.REQUEST_IK_INPUT)
+    node.wait_until_ready.side_effect = lambda: events.append('interfaces') or True
+    node.wait_for_safe_home_start.side_effect = lambda: (
+        events.append('ready') or ([0.0] * 7, wave.P0_HOME)
+    )
+    monkeypatch.setattr(wave, 'WaveGreeting', Mock(return_value=node))
+    monkeypatch.setattr(wave, 'plan_wave', lambda *args: events.append('planned'))
+    node.set_input.side_effect = lambda *args, **kwargs: events.append('mux') or True
+    node.follow_trajectory.side_effect = lambda curve: events.append('motion')
+
+    wave.execute_wave(
+        before_home_check=lambda: events.append('home_gate'),
+        on_motion_start=lambda: events.append('goodbye'),
+    )
+
+    assert events[:7] == [
+        'interfaces', 'home_gate', 'ready', 'planned', 'goodbye', 'mux', 'motion',
+    ]
+
+
+def test_cancelled_home_gate_prevents_replay_and_goodbye(wave, monkeypatch):
+    node = Mock(input_mode=wave.REQUEST_IK_INPUT)
+    monkeypatch.setattr(wave, 'WaveGreeting', Mock(return_value=node))
+    goodbye = Mock()
+    gate = Mock(side_effect=RuntimeError('STOPPED before post-thanks wave'))
+    with pytest.raises(RuntimeError, match='STOPPED'):
+        wave.execute_wave(before_home_check=gate, on_motion_start=goodbye)
+    node.set_input.assert_not_called()
+    node.follow_trajectory.assert_not_called()
+    goodbye.assert_not_called()
 
 
 @pytest.mark.parametrize('interrupt', [False, True])

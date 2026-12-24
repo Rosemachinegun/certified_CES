@@ -254,17 +254,11 @@ class RequestIkTargetPublisher:
             self.publish_rate_hz,
         )
         first_publish_index = 0
-        planned_samples = trajectory.samples[first_publish_index:]
-        sample_periods_sec = trajectory_sample_periods(
-            len(planned_samples),
-            period_sec,
-            startup_slowdown=startup_slowdown,
-            terminal_slowdown=terminal_slowdown,
-        )
         sent_samples: list[PoseWaypoint] = []
         sample_offset = 0
         trajectory_sample_index = 0
-        next_publish_at: float | None = None
+        previous_send = None
+        intervals_ms = []
         for waypoint_index, steps in enumerate(trajectory.segment_steps):
             segment_samples = trajectory.samples[sample_offset : sample_offset + steps]
             sample_offset += steps
@@ -275,8 +269,7 @@ class RequestIkTargetPublisher:
                 if not self.client.ok() or self.stop_requested():
                     completed_path = False
                     break
-                if next_publish_at is not None:
-                    next_publish_at += sample_periods_sec[len(sent_samples) - 1]
+                if previous_send is not None:
                     time.sleep(0.004)
                     if not self.client.ok() or self.stop_requested():
                         completed_path = False
@@ -284,12 +277,14 @@ class RequestIkTargetPublisher:
                 recorder.append_sample(position, orientation)
                 if place_timing is not None and place_timing["first_pose"] is None:
                     place_timing["first_pose"] = time.monotonic()
+                sent_at = time.monotonic()
+                if previous_send is not None:
+                    intervals_ms.append((sent_at - previous_send) * 1000)
+                previous_send = sent_at
                 self.client.publish_pose(hand, position, orientation)
                 last_published_pose = (position.copy(), orientation)
                 sent_samples.append(last_published_pose)
                 total_count += 1
-                if next_publish_at is None:
-                    next_publish_at = time.monotonic()
                 trajectory_sample_index += 1
             if not completed_path:
                 break
@@ -343,7 +338,7 @@ class RequestIkTargetPublisher:
                         break
                 # A callback can block for gripper activity. Start the next
                 # segment from a fresh clock instead of trying to catch up.
-                next_publish_at = None
+                previous_send = None
 
         path_final_hold_sec = self.publish_sec
         if final_hold_sec is not None:
@@ -361,6 +356,12 @@ class RequestIkTargetPublisher:
             sent_samples.append(last_published_pose)
             total_count = 1
 
+        if intervals_ms:
+            median, p95 = np.percentile(intervals_ms, [50, 95])
+            self.node.get_logger().info(
+                f"[motion] {hand} send intervals (ms): median={median:.2f} "
+                f"p95={p95:.2f} max={max(intervals_ms):.2f} n={len(intervals_ms)}"
+            )
         self._get_recorder().save_samples(hand, sent_samples, period_sec)
         if last_published_pose is not None:
             self._remember_target(hand, *last_published_pose)

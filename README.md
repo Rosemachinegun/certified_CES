@@ -2,6 +2,10 @@
 
 marvinGrasp 是一个基于 RealSense、SAM3、FlowPose、ROS2 和 request_ik 的机器人抓取系统。代码按“感知、目标排序、抓取规划、动作执行、底层通信”分层组织。
 
+## 本机启动
+
+按 [howtouse.txt](howtouse.txt) 分四个终端启动。机器人使用系统 ROS 2 Humble 和 `~/ws_apex`，模型使用已有的 `flowpose` 环境。语音提示位于 `~/marvin_voice`。本机无需重复安装。
+
 ## 一键配置环境
 
 适用于 **Ubuntu 22.04 x86_64 + 已安装可用 NVIDIA 驱动**。在项目根目录运行：

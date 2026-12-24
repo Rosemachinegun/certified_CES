@@ -142,7 +142,7 @@ class TabletTaskLoopBridge:
         return cv2.cvtColor(
             image_bgr,
             cv2.COLOR_BGR2RGB,
-        ).copy()
+        )
 
     def publish(
         self,

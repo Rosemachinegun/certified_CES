@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import re
+from pathlib import Path
 from dataclasses import dataclass
 from queue import Empty, Full, Queue
 from threading import Event, Thread
@@ -124,7 +125,7 @@ class VoiceToText:
     Environment variables are intentionally simple so this module also works
     when launched outside the full application:
 
-    ``FASTER_WHISPER_MODEL`` (default: ``small``)
+    ``FASTER_WHISPER_MODEL`` (default: bundled snapshot, then ``small``)
     ``FASTER_WHISPER_DEVICE`` (``cuda`` or ``cpu``; default: auto)
     ``FASTER_WHISPER_COMPUTE_TYPE`` (default: auto)
     ``VOICE_INPUT_DEVICE`` (optional sounddevice input-device index/name)
@@ -132,7 +133,16 @@ class VoiceToText:
     """
 
     def __init__(self, language: str = VOICE_LANGUAGE) -> None:
-        self.model_name = os.getenv("FASTER_WHISPER_MODEL", "small")
+        cache = (Path(__file__).resolve().parents[1] / "perception" / "models"
+                 / "models--Systran--faster-whisper-small")
+        ref = cache / "refs" / "main"
+        default_model = "small"
+        if ref.is_file():
+            snapshot = cache / "snapshots" / ref.read_text().strip()
+            if all((snapshot / name).is_file() for name in
+                   ("model.bin", "config.json", "tokenizer.json", "vocabulary.txt")):
+                default_model = str(snapshot)
+        self.model_name = os.getenv("FASTER_WHISPER_MODEL", default_model)
         self.device = os.getenv("FASTER_WHISPER_DEVICE", "auto")
         self.compute_type = os.getenv("FASTER_WHISPER_COMPUTE_TYPE", "auto")
         self.input_device = os.getenv("VOICE_INPUT_DEVICE")
@@ -176,6 +186,11 @@ class VoiceToText:
         return self._model
 
     def listen_once(self, duration: float | None = None) -> SpeechResult:
+        # Use the host ALSA configuration so Conda can reach PulseAudio.
+        if Path("/usr/share/alsa/alsa.conf").is_file():
+            os.environ.setdefault("ALSA_CONFIG_PATH", "/usr/share/alsa/alsa.conf")
+        if Path("/usr/lib/x86_64-linux-gnu/alsa-lib").is_dir():
+            os.environ.setdefault("ALSA_PLUGIN_DIR", "/usr/lib/x86_64-linux-gnu/alsa-lib")
         import sounddevice as sd
         import numpy as np
 
@@ -190,7 +205,7 @@ class VoiceToText:
         max_channels = int(device_info["max_input_channels"])
         if max_channels < 1:
             raise RuntimeError(f"Audio device has no input channels: {device_info['name']}")
-        print(f"[voice] recording for {seconds:g} seconds...", flush=True)
+        print(f"[voice] input={device_info['name']} rate={native_rate} Hz; recording for {seconds:g} seconds...", flush=True)
         # Accumulate short chunks and transcribe after each one. A recognized
         # object or negation ends the remaining recording window immediately.
         model = self._model or self._load_model()

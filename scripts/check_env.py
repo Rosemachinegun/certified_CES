@@ -28,7 +28,8 @@ def main() -> int:
             failures.append(name)
             print(f"[失败] {name}: {exc}", flush=True)
     try:
-        sys.path.insert(0, str(root / "perception" / "flowpose"))
+        from grasp_core.perception.flowpose_pipeline import prepare_flowpose_imports
+        prepare_flowpose_imports()
         importlib.import_module("inference.inference_helper")
         print("[OK] FlowPose 推理入口")
     except Exception as exc:

@@ -56,20 +56,11 @@ DEFAULT_SCALE_MODEL_PATH = PROJECT_ROOT / "perception" / "models" / "ScaleNet3.p
 DEFAULT_CAPTURE_DIR = PROJECT_ROOT / "captures" / "flowpose_realsense"
 DEFAULT_DINO_REPO_CANDIDATES = [
     PROJECT_ROOT / "perception" / "models" / "facebookresearch_dinov2_main",
-    Path(
-        "/home/kewei/anygrasp/auto_app-main/FlowPoseDocker/model/facebookresearch_dinov2_main"
-    ),
-    Path("/home/kewei/TJFusion/FlowPoseDocker/model/facebookresearch_dinov2_main"),
-    Path("/home/kewei/.cache/torch/hub/facebookresearch_dinov2_main"),
+    Path.home() / Path(".cache/torch/hub/facebookresearch_dinov2_main"),
 ]
 DEFAULT_DINO_CKPT_CANDIDATES = [
     PROJECT_ROOT / "perception" / "models" / "dinov2_vits14_pretrain.pth",
-    Path(
-        "/home/kewei/anygrasp/auto_app-main/FlowPoseDocker/model/dinov2_vits14_pretrain.pth"
-    ),
-    Path("/home/kewei/TJFusion/FlowPoseDocker/model/dinov2_vits14_pretrain.pth"),
-    Path("/home/kewei/TJFusion/FlowPoseDocker/dinov2_vits14_pretrain.pth"),
-    Path("/home/kewei/.cache/torch/hub/checkpoints/dinov2_vits14_pretrain.pth"),
+    Path.home() / Path(".cache/torch/hub/checkpoints/dinov2_vits14_pretrain.pth"),
 ]
 
 

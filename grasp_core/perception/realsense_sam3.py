@@ -83,15 +83,7 @@ def maybe_add_sam3_source(sam3_root: str | None) -> None:
         candidates.append(Path(sam3_root).expanduser())
     if os.environ.get("SAM3_ROOT"):
         candidates.append(Path(os.environ["SAM3_ROOT"]).expanduser())
-    candidates.extend(
-        [
-            PROJECT_ROOT / "perception" / "sam3",
-            Path("/home/kewei/repo/sam3"),
-            Path("/home/kewei/anygrasp/auto_app-main/Sam3Docker/sam3-main"),
-            Path("/home/kewei/TJFusion/Sam3Docker/sam3"),
-            Path("/home/kewei/TJFusion/Sam3Docker/sam3-main"),
-        ]
-    )
+    candidates.append(PROJECT_ROOT / "perception" / "sam3")
 
     for candidate in candidates:
         if (candidate / "sam3" / "__init__.py").exists():
